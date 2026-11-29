@@ -6,10 +6,8 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
 export const rootDir = path.resolve(__dirname, '..', '..')
-const protocolDirName = '.fast-window-dev-protocol'
-const protocolDir = path.join(rootDir, protocolDirName)
 export const V5_APP_MANIFEST_FILE = 'fw-app.json'
-export const V5_APP_MANIFEST_PATH = path.join(protocolDir, V5_APP_MANIFEST_FILE)
+export const V5_APP_MANIFEST_PATH = path.join(rootDir, V5_APP_MANIFEST_FILE)
 export const V5_APP_BUILD_CONFIG_FILE = 'fw-app.build.json'
 export const DEFAULT_V5_APP_PROFILE = 'release'
 export const V5_APP_PROFILE_IDS = ['release', 'dev']

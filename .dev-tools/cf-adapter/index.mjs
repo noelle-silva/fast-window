@@ -631,25 +631,10 @@ async function cmdTest() {
 
   const env = toolchainEnv(depsStore, cargoTargetDir, { fastVerify: true })
 
-  // 2. 中央协议测试与宿主构建策略测试（在真实 worktree 路径运行）
-  const protoTests = [
-    '.fast-window-dev-protocol/tests/app-manifest.test.mjs',
-    '.fast-window-dev-protocol/tests/app-registry.test.mjs',
-    '.fast-window-dev-protocol/tests/dependency-parity.test.mjs',
-    '.fast-window-dev-protocol/tests/fast-window-dev-tool.test.mjs',
-    '.fast-window-dev-protocol/tests/store-catalog.test.mjs',
-    '.fast-window-dev-protocol/tests/store-ops.test.mjs',
-    'scripts/host-tauri-build-policy.test.mjs',
-  ]
-  await spawnCmd('node', ['--test', ...protoTests], { cwd: worktree, env })
+  // 2. 宿主构建策略测试（在真实 worktree 路径运行）
+  await spawnCmd('node', ['--test', 'scripts/host-tauri-build-policy.test.mjs'], { cwd: worktree, env })
 
-  // 3. 验证中央工具从 shared/app-registry.json 读取注册表并体检通过
-  await spawnCmd('node', ['.fast-window-dev-protocol/fast-window-dev-tool.mjs', '--list'], {
-    cwd: worktree,
-    env,
-  })
-
-  // 4. Rust 宿主单元测试（复用 Y:\ + Z:\cargo-target 与 fastVerify panic=unwind，只编 1 个 crate）
+  // 3. Rust 宿主单元测试（复用 Y:\ + Z:\cargo-target 与 fastVerify panic=unwind，只编 1 个 crate）
   const lineSnap = snapshotLineEndingFiles(worktree)
   try {
     await fsp.mkdir(path.join(worktree, 'dist'), { recursive: true })
