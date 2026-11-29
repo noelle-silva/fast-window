@@ -23,8 +23,8 @@ Go sidecar 版本的 Fast Window v5 App 模范实现。
 - 前端 direct client 对外方法必须可安全传递：`request`、`close` 等公开 API 应使用函数属性或闭包对象，不能依赖会在 props/回调传递中丢失的 `this`。
 - Go 侧 `schemaVersion`、`dataVersion`、`_migrations.json`、`_meta.json` 骨架。
 - 前端加载态、错误态、数据目录选择、运行中 command 接收演示。
-- 应用协议目录与自治构建链：`.fast-window-dev-protocol/`（协议字典、工具、清单）+ 应用内部 `scripts/`（装配、exe 同步、打包、版本）。
-- 标准 v5 App 单份声明：`fw-app.json`（身份、展示与运行声明，位于协议目录）+ `fw-app.build.json`（构建规则），统一生成 `dist-app/v5-windows/` 本地 app 容器目录。
+- 应用自治构建链：应用根目录声明（`fw-app.json` + `fw-app.build.json` + `eucli-run.json`）+ 应用内部 `scripts/`（装配、exe 同步、打包、版本）。
+- 标准 v5 App 单份声明：根目录 `fw-app.json`（身份、展示与运行声明）+ `fw-app.build.json`（构建规则），统一生成 `dist-app/v5-windows/` 本地 app 容器目录；统一发布与校验由外部 `fw-release-protocol` 链路承担。
 - 标准版本脚本：`apps:version:check`、`apps:bump`、`apps:bump:dry`（应用本地 CLI），所有 App 版本目标必须一致后才允许升版。
 
 ## 复制成新 App 时必须替换
@@ -125,15 +125,18 @@ apps/<app-id>/
 | `npm run build:app:dev` | 完整生成本地 dev app 容器 | 只替换 `dist-app/v5-windows-dev/package/` |
 | `npm run build:app:exe` | 只重建并同步入口 exe 到已存在的 package | 替换 `dist-app/v5-windows/package/<entry>.exe` |
 | `npm run build:app:exe:dev` | 只重建并同步 dev 入口 exe | 替换 `dist-app/v5-windows-dev/package/<entry>.exe` |
-| `npm run build:app:package` | 生成商店 zip（协议目录 `dist/`） | 商店包 zip |
+| `npm run build:app:package` | 生成商店 zip（应用产出区 `.tmp/dist-v5-apps/`） | 商店包 zip |
 | `npm run apps:version:check` / `npm run apps:bump` | 版本校验 / 递增 | 五处版本文件 |
 
-协议动作（从主仓库执行）：
+只读动作清单（应用根目录 `eucli-run.json`）：
 
-| 命令 | 作用 |
-|---|---|
-| `node .fast-window-dev-protocol/fast-window-dev-tool.mjs <id> stage-dev` | 中央调度应用装配动作 |
-| `node .fast-window-dev-protocol/fast-window-dev-tool.mjs <id> package release` | 应用产出成品，中央执行发布（凭据读主仓库 `.env`） |
+| 动作 | 命令 | 作用 |
+|---|---|---|
+| `test` | `npm run test` | 运行应用单元测试 |
+| `version-check` | `node scripts/bump-app-version.mjs --check` | 版本一致性校验 |
+| `version-dry` | `node scripts/bump-app-version.mjs --dry-run` | 版本递增预演 |
+
+开发/打包与发布由外部体系承担：开发与打包验证走 `eucli-cf` 隔离分支流水线，统一发布与校验走外部 `fw-release-protocol`。
 
 ### 推荐工作流
 
@@ -161,16 +164,16 @@ npm --prefix apps/<app-id> run build:app:exe
 npm --prefix apps/<app-id> run build:app:exe:dev
 ```
 
-正式发布（应用产出成品，中央执行发布；凭据读主仓库 `.fast-window-dev-protocol/.env`）：
+正式发布（应用产出成品，凭据与发布流程由外部 `fw-release-protocol` 体系独立持有）：
 
 ```powershell
-node .fast-window-dev-protocol/fast-window-dev-tool.mjs <app-id> package release
+npm --prefix apps/<app-id> run build:app:package
 ```
 
 ### 架构
 
 ```text
-fw-app.json（协议目录） + fw-app.build.json
+fw-app.json（应用根目录） + fw-app.build.json
         │
         ▼
 应用内 staging 核心（scripts/lib）
@@ -179,7 +182,7 @@ fw-app.json（协议目录） + fw-app.build.json
 dist-app/v5-windows[-dev]/package/    （本地注册容器，装配只替换 package/）
         │
         ▼
-应用内打包 CLI → 商店 zip（协议目录 dist/）→ 中央 release 模式发布
+应用内打包 CLI → 商店 zip（应用产出区）→ 外部 fw-release-protocol 发布
 ```
 
 ### 约束
@@ -187,15 +190,13 @@ dist-app/v5-windows[-dev]/package/    （本地注册容器，装配只替换 pa
 - `build:app:exe` 要求对应 staging 容器 `package/` 里的 `fw-app.json` 与当前 `fw-app.json` + `fw-app.build.json` 生成结果一致；不一致时必须先跑完整 `build:app` 或 `build:app:dev`。
 - `build:app:exe` / `build:app:exe:dev` 只同步 `package.windowsExecutable` 对应的文件，不同步资源和 manifest。
 - 如果 app 正在运行导致 Windows 锁定 exe，命令应失败；先停止 app，再重新执行。
-- 新 v5 App 必须提供单份 `fw-app.json`（位于协议目录）与 `fw-app.build.json`（构建规则），并接入 `build:app` / `build:app:dev` / `build:app:exe` / `build:app:exe:dev`。
-- 应用侧不注册发布动作、不持有发布逻辑与凭据；发布由中央工具 release 模式完成。
+- 新 v5 App 必须在应用根目录提供单份 `fw-app.json` 与 `fw-app.build.json`（构建规则），并接入 `build:app` / `build:app:dev` / `build:app:exe` / `build:app:exe:dev`。
+- 应用侧不注册发布动作、不持有发布逻辑与凭据；发布由外部 `fw-release-protocol` 体系完成。
 - 正式发布不得绕过 staging 容器；zip 必须从 `dist-app/v5-windows/package/` 复制生成，严禁包含 `dist-app/v5-windows/data/`。
 
 ### 新 App 接入清单
 
-按应用协议体系接入（复制模板 + 收编构建链 + 注册动作），详见：
-
-- `.fast-window-dev-protocol/app-template/README.md`（接入步骤）
+复制本目录后按以下顺序接入：替换命名与图标 → 在应用根目录写 `fw-app.json` + `fw-app.build.json` → 收编 `scripts/` 构建链 → 补充只读 `eucli-run.json` → 接入 `eucli-cf` 开发/打包验证与外部 `fw-release-protocol` 发布链路。
 
 ## 验收命令
 

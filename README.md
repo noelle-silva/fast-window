@@ -113,16 +113,16 @@ npm run tauri -- build
 
 ## v5 App 开发
 
-应用采用协议体系自治开发（应用内协议目录 + 内部构建链），平台统一调度与发布：
+应用在各自应用根目录内自治声明与构建，宿主仓只负责隔离分支上的开发/打包验证，统一发布与校验由外部 `fw-release-protocol` 体系承担：
 
-- 协议体系总览：`.fast-window-dev-protocol/README.md`
-- 新应用接入指引：`.fast-window-dev-protocol/app-template/README.md`
+- 应用声明：应用根目录 `fw-app.json`（身份、展示与运行声明）+ `fw-app.build.json`（构建规则）
+- 只读动作清单：应用根目录 `eucli-run.json`（仅登记只读检查动作）
 - 标准样板与命令说明：`apps/v5-reference-app-go/README.md`
 - 完整本地可注册目录：`<应用根目录>/dist-app/v5-windows/`
 - 本地完整生成：`npm --prefix <应用根目录> run build:app` / `npm --prefix <应用根目录> run build:app:dev`
 - 只替换已存在注册目录里的入口 exe：`npm --prefix <应用根目录> run build:app:exe` / `build:app:exe:dev`
-- 中央调度应用动作：`node .fast-window-dev-protocol/fast-window-dev-tool.mjs <app-id> <动作>`
-- 发布（应用产出成品，中央执行发布）：`node .fast-window-dev-protocol/fast-window-dev-tool.mjs <app-id> package release`
+- 开发与打包验证：走 `eucli-cf` 隔离分支流水线
+- 统一发布与校验：由外部 `fw-release-protocol` 承担
 
 ### 宿主快捷命令与 App 能力 API
 

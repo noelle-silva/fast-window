@@ -16,7 +16,7 @@ import {
 } from './v5-app-package-manifest.mjs'
 import { isolatedV5AppTauriBuildEnv } from './tauri-build-env-policy.mjs'
 import { validateV5AppWindowsExecutableMetadata } from './v5-app-artifact-validation.mjs'
-import { packZipDirectory } from '../../.fast-window-dev-protocol/fast-window-dev-tool.mjs'
+import { packZipDirectory } from './v5-app-zip.mjs'
 
 export { DEFAULT_V5_APP_PROFILE, isSafeId, loadAppConfig, normalizeRel, parseSemverStrict, readJson, rootDir }
 
