@@ -294,6 +294,33 @@ function readSeedMeta(depsStore) {
   }
 }
 
+const PATH_SENSITIVE_TAURI_SEED_PREFIXES = ['tauri-', 'fast-window-', 'fast_window-']
+
+function prunePathSensitiveTauriSeedEntries(targetDir) {
+  const releaseDir = path.join(targetDir, 'release')
+  const matchesPrefix = name => PATH_SENSITIVE_TAURI_SEED_PREFIXES.some(prefix => name.startsWith(prefix))
+
+  const pruneMatchingDirs = parentDir => {
+    if (!fs.existsSync(parentDir)) return
+    for (const entry of fs.readdirSync(parentDir, { withFileTypes: true })) {
+      if (entry.isDirectory() && matchesPrefix(entry.name)) {
+        fs.rmSync(path.join(parentDir, entry.name), { recursive: true, force: true })
+      }
+    }
+  }
+
+  pruneMatchingDirs(path.join(releaseDir, '.fingerprint'))
+  pruneMatchingDirs(path.join(releaseDir, 'build'))
+
+  const depsDir = path.join(releaseDir, 'deps')
+  if (!fs.existsSync(depsDir)) return
+  for (const entry of fs.readdirSync(depsDir, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.startsWith('fast_window') && entry.name.endsWith('.d')) {
+      fs.rmSync(path.join(depsDir, entry.name), { force: true })
+    }
+  }
+}
+
 async function maybeCloneVerifySeed(depsStore, cargoTargetDir, lockFp) {
   const seedDir = path.join(depsStore, 'seed-target-verify')
   if (fs.existsSync(path.join(cargoTargetDir, 'release', '.fingerprint'))) return false
@@ -301,6 +328,7 @@ async function maybeCloneVerifySeed(depsStore, cargoTargetDir, lockFp) {
   if (!meta || meta.lockFp !== lockFp || !fs.existsSync(path.join(seedDir, 'release', '.fingerprint'))) return false
   process.stderr.write('[cf-adapter] 命中仓内宿主 Rust 基线底稿，硬链接克隆至当前分支构建区\n')
   await cloneCargoTargetHardlink(seedDir, cargoTargetDir)
+  prunePathSensitiveTauriSeedEntries(cargoTargetDir)
   return true
 }
 
@@ -313,6 +341,8 @@ async function maybeSnapshotVerifySeed(depsStore, cargoTargetDir, lockFp) {
   try {
     process.stderr.write('[cf-adapter] 写入仓内宿主 Rust 基线底稿供后续新分支秒级复用\n')
     await runRobocopy(cargoTargetDir, tmpDir, ['/MIR'])
+    // 剔除写死当前分支物理路径的 Tauri / fast-window 中间产物与指纹，避免新分支复用种子时报 os error 3。
+    prunePathSensitiveTauriSeedEntries(tmpDir)
     const oldDir = path.join(depsStore, `seed-target-verify.old.${process.pid}.${Date.now()}`)
     if (fs.existsSync(seedDir)) {
       await fsp.rename(seedDir, oldDir).catch(() => fsp.rm(seedDir, { recursive: true, force: true }))
