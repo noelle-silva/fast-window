@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use tauri::{
     menu::{Menu, MenuItem},
-    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
     Manager, WindowEvent,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -43,6 +43,59 @@ use crate::{migrations, wake_logic};
 
 #[cfg(target_os = "windows")]
 use crate::auto_start;
+
+const TRAY_MENU_SHOW_ID: &str = "show";
+const TRAY_MENU_QUIT_ID: &str = "quit";
+
+/// 统一构建宿主系统托盘：主实例使用通用文案，隔离实例使用带实例后缀的专属文案与悬浮提示。
+/// 两者共用同一套交互（左键单击显示主窗口，右键菜单显示/退出），避免行为分叉。
+fn build_host_tray(
+    app: &tauri::App<tauri::Wry>,
+    show_label: &str,
+    quit_label: &str,
+    tooltip: Option<&str>,
+) -> tauri::Result<TrayIcon<tauri::Wry>> {
+    let show = MenuItem::with_id(app, TRAY_MENU_SHOW_ID, show_label, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, TRAY_MENU_QUIT_ID, quit_label, true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &quit])?;
+
+    let icon = app.default_window_icon().cloned().ok_or_else(|| {
+        tauri::Error::InvalidIcon(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "缺少默认窗口图标，无法创建系统托盘",
+        ))
+    })?;
+
+    let mut builder = TrayIconBuilder::new()
+        .icon(icon)
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            TRAY_MENU_QUIT_ID => {
+                request_host_shutdown(app.clone());
+            }
+            TRAY_MENU_SHOW_ID => {
+                show_main_window(app);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        });
+
+    if let Some(text) = tooltip {
+        builder = builder.tooltip(text);
+    }
+
+    builder.build(app)
+}
 
 pub(crate) fn builder_base() -> tauri::Builder<tauri::Wry> {
     tauri::Builder::default()
@@ -216,6 +269,20 @@ pub(crate) fn builder_tail(builder: tauri::Builder<tauri::Wry>) -> tauri::Builde
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
 
             if let Some(isolated) = isolated_instance.as_ref() {
+                // 隔离实例只创建带后缀标识的独立托盘；不改自启注册表、不抢全局热键、
+                // 不触发已注册应用自启、不主动弹窗，保证与正式版宿主互不干扰。
+                let _tray = build_host_tray(
+                    app,
+                    &format!("显示窗口 ({})", isolated.suffix),
+                    &format!("退出 ({})", isolated.suffix),
+                    Some(&format!("Fast Window ({})", isolated.suffix)),
+                )
+                .map_err(|e| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::Other,
+                        format!("隔离实例 {} 创建系统托盘失败: {e}", isolated.suffix),
+                    )
+                })?;
                 crate::instance_identity::write_ready_marker(isolated)
                     .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
                 return Ok(());
@@ -233,37 +300,8 @@ pub(crate) fn builder_tail(builder: tauri::Builder<tauri::Wry>) -> tauri::Builde
                 }
             }
 
-            // 创建托盘菜单
-            let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-            let show = MenuItem::with_id(app, "show", "显示窗口", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show, &quit])?;
-
             // 创建系统托盘
-            let _tray = TrayIconBuilder::new()
-                .icon(app.default_window_icon().unwrap().clone())
-                .menu(&menu)
-                .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "quit" => {
-                        request_host_shutdown(app.clone());
-                    }
-                    "show" => {
-                        show_main_window(&app);
-                    }
-                    _ => {}
-                })
-                .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
-                        button_state: MouseButtonState::Up,
-                        ..
-                    } = event
-                    {
-                        let app = tray.app_handle();
-                        show_main_window(app);
-                    }
-                })
-                .build(app)?;
+            let _tray = build_host_tray(app, "显示窗口", "退出", None)?;
 
             // 注册全局快捷键（默认：Ctrl+Alt+Space，可在 data/app.json 的 wakeShortcut 配置）
             if let Err(e) =
