@@ -656,6 +656,55 @@ fn installed_app_info(installed: &ResolvedInstalledApp) -> Result<InstalledAppIn
     })
 }
 
+/// 注册记录与它对应的清单事实。
+///
+/// 记录本身是要落盘的注册内容；其余字段是调用方回传结果时要用的事实，
+/// 直接给出比让调用方再从 JSON 里挖一遍更可靠。
+pub(crate) struct AppRegistrationRecord {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) path: String,
+    pub(crate) version: String,
+    pub(crate) app_kind: String,
+    pub(crate) record: Value,
+}
+
+/// 从一份已安装应用的可执行文件构建注册记录。
+///
+/// 这里刻意只吐出一份待落盘的记录，不直接写注册表：
+/// 写盘仍由 `app_registry` 的 upsert 负责，注册表纪律只有一个出口。
+/// 记录字段与前端注册面板一致——应用侧内容取清单默认值，宿主配置留空由注册表补齐。
+pub(crate) fn build_registration_record_from_exe(
+    exe_path: &Path,
+) -> Result<AppRegistrationRecord, String> {
+    let installed = resolve_installed_app_from_exe(exe_path)?
+        .ok_or_else(|| "无法定位该应用的 fw-app.json，拒绝注册".to_string())?;
+    let info = installed_app_info(&installed)?;
+    let commands = serde_json::to_value(&info.commands)
+        .map_err(|error| format!("序列化宿主快捷命令失败: {error}"))?;
+
+    let mut record = serde_json::Map::new();
+    record.insert("id".to_string(), Value::String(info.id.clone()));
+    record.insert("name".to_string(), Value::String(info.name.clone()));
+    record.insert("icon".to_string(), Value::String(info.icon));
+    record.insert("path".to_string(), Value::String(info.path.clone()));
+    record.insert("commands".to_string(), commands);
+    record.insert(
+        "displayMode".to_string(),
+        Value::String("default".to_string()),
+    );
+    record.insert("autoStart".to_string(), Value::Bool(false));
+
+    Ok(AppRegistrationRecord {
+        id: info.id,
+        name: info.name,
+        path: info.path,
+        version: info.version,
+        app_kind: info.app_kind,
+        record: Value::Object(record),
+    })
+}
+
 fn registered_record_as_installed_app(value: &Value) -> Result<RegisteredInstalledApp, String> {
     let registry_id = registered_app_id(value)?;
     let exe_path = registered_app_path(value)?;

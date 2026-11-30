@@ -2584,6 +2584,8 @@ fn main() {
         host_actions::host_action_run_command,
         dev_console::dev_console_open,
         dev_console::dev_console_server_status,
+        dev_console::dev_console_port_get,
+        dev_console::dev_console_port_set,
         host_dev_actions::host_dev_run_terminal_command,
         app_registry::app_registry_load,
         app_registry::app_registry_save,

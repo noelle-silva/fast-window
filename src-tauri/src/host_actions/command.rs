@@ -8,7 +8,7 @@ pub(crate) struct ParsedCommand {
 }
 
 const ACTION_LIST: &str =
-    "stop / kill / start / restart / status / list / folder / info / capability / env";
+    "stop / kill / start / restart / status / list / folder / info / capability / env / register";
 
 /// 解析一行短命令。
 ///
@@ -39,6 +39,7 @@ pub(crate) fn parse_command(input: &str) -> Result<ParsedCommand, HostActionErro
         "info" => HostAppAction::Info,
         "capability" => HostAppAction::Capability,
         "env" => HostAppAction::Env,
+        "register" => HostAppAction::Register,
         _ => {
             return Err(HostActionError::new(
                 HostActionErrorCode::UnknownAction,
@@ -71,6 +72,15 @@ pub(crate) fn parse_command(input: &str) -> Result<ParsedCommand, HostActionErro
             HostActionErrorCode::MissingTarget,
             format!("缺少目标，例如 {} venera", action.label()),
         ));
+    }
+
+    // register 的目标是应用可执行文件路径：原样保留，
+    // 既不能按 `--all` 保留字解析，也不该被后续任何名字匹配规则改写。
+    if action == HostAppAction::Register {
+        return Ok(ParsedCommand {
+            action,
+            target: HostActionTarget::App(rest.to_string()),
+        });
     }
 
     Ok(ParsedCommand {
@@ -147,6 +157,47 @@ mod tests {
         let parsed = parse_command("env").expect("command should parse");
         assert_eq!(parsed.action, HostAppAction::Env);
         assert_eq!(parsed.target, HostActionTarget::All);
+    }
+
+    #[test]
+    fn parses_register_with_exe_path() {
+        let parsed = parse_command(r"register D:\apps\venera\venera.exe")
+            .expect("command should parse");
+        assert_eq!(parsed.action, HostAppAction::Register);
+        assert_eq!(
+            parsed.target,
+            HostActionTarget::App(r"D:\apps\venera\venera.exe".to_string())
+        );
+    }
+
+    #[test]
+    fn register_keeps_path_with_spaces_intact() {
+        // 目标是文件路径：空格属于路径本身，不能被切掉。
+        let parsed = parse_command(r"register C:\Program Files\Venera\venera.exe")
+            .expect("command should parse");
+        assert_eq!(
+            parsed.target,
+            HostActionTarget::App(r"C:\Program Files\Venera\venera.exe".to_string())
+        );
+    }
+
+    #[test]
+    fn register_does_not_treat_all_as_reserved() {
+        // `--all` 对其它动作是保留字，但对 register 只是普通路径文本。
+        let parsed = parse_command("register --all").expect("command should parse");
+        assert_eq!(
+            parsed.target,
+            HostActionTarget::App("--all".to_string())
+        );
+    }
+
+    #[test]
+    fn register_needs_a_target() {
+        let error = match parse_command("register") {
+            Ok(_) => panic!("register without target must fail"),
+            Err(error) => error,
+        };
+        assert_eq!(error.code, HostActionErrorCode::MissingTarget);
     }
 
     #[test]
