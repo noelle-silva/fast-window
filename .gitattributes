@@ -1,12 +1,8 @@
-* text=auto
+# 换行统一用 LF：仓库内与检出到文件夹里都是 LF，不受本机 core.autocrlf 影响。
+* text=auto eol=lf
 
-# Windows 脚本保持 CRLF，避免执行兼容问题
-*.bat text eol=crlf
+# Windows 脚本必须是 CRLF，否则可能执行出错。
 *.cmd text eol=crlf
+*.bat text eol=crlf
 *.ps1 text eol=crlf
-
-# Unix 脚本保持 LF
-*.sh text eol=lf
-
-# Tauri 生成的 schema 使用 LF，避免开发启动后出现无内容修改
-src-tauri/gen/schemas/*.json text eol=lf
+*.vbs text eol=crlf
