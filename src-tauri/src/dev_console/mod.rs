@@ -100,6 +100,10 @@ fn dev_console_url(app: &AppHandle) -> WebviewUrl {
 
 #[cfg(windows)]
 fn dev_console_data_directory(app: &AppHandle) -> PathBuf {
+    let portable = crate::app_local_base_dir(app).join("webview2-dev-console");
+    if std::fs::create_dir_all(&portable).is_ok() {
+        return portable;
+    }
     app.path()
         .app_data_dir()
         .map(|dir| dir.join("webview-dev-console"))

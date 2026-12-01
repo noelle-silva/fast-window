@@ -1,3 +1,7 @@
 # 适配器清单（契约 4）：声明开分支时 eucli-cf 在新工作树里改写哪些文件。
-# fast-window 开分支时不需要改写任何文件。
+# 开分支时由启动配置示例生成本分支的启动配置（实例名、前端开发服务器端口）。
 contract = 4
+
+[[render]]
+template = "launch/launch.example.json"
+target   = "launch/launch.local.json"

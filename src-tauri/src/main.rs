@@ -43,8 +43,8 @@ mod host_primitives;
 mod host_updater;
 mod http_api;
 mod install_fs;
-mod instance_identity;
 pub(crate) mod json_file;
+mod launch_config;
 mod local_http;
 mod migrations;
 mod os_actions;
@@ -2516,7 +2516,14 @@ fn set_auto_start(app: tauri::AppHandle, enabled: bool) -> Result<AutoStartStatu
 }
 
 fn main() {
-    if let Err(error) = instance_identity::init_isolated_environment() {
+    let launch = match launch_config::init() {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("[fast-window] {error}");
+            std::process::exit(1);
+        }
+    };
+    if let Err(error) = launch.configure_webview_dir() {
         eprintln!("[fast-window] {error}");
         std::process::exit(1);
     }

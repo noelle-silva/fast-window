@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process'
 import process from 'node:process'
 import { assertHostTauriBuildAllowed, hostDevProfileEnv } from './lib/host-tauri-build-policy.mjs'
+import { devServerPort } from './lib/launch-config.mjs'
+import { syncDevLaunchConfig } from './sync-launch-config.mjs'
 
 const HOST_DEV_CONFIG = 'src-tauri/tauri.conf.dev.json'
 const HOST_FAST_DEV_CONFIG = 'src-tauri/tauri.fast.conf.json'
@@ -57,7 +59,20 @@ async function main() {
   const runTauri = (tauriArgs, opts = {}) => run('npm', ['exec', '--', 'tauri', ...tauriArgs], opts)
 
   if (isDev) {
-    const configFiles = fastDev ? HOST_FAST_DEV_PROFILE_CONFIGS : HOST_DEV_PROFILE_CONFIGS
+    await syncDevLaunchConfig()
+    const port = devServerPort()
+    const devUrl = `http://127.0.0.1:${port}`
+    const portConfig = fastDev
+      ? JSON.stringify({
+        build: {
+          beforeDevCommand: `npm run build && npm exec -- vite preview --port ${port} --strictPort --host 127.0.0.1`,
+          devUrl,
+        },
+      })
+      : JSON.stringify({ build: { devUrl } })
+    const configFiles = fastDev
+      ? [...HOST_FAST_DEV_PROFILE_CONFIGS, portConfig]
+      : [...HOST_DEV_PROFILE_CONFIGS, portConfig]
     const code = await waitExit(runTauri(withConfigFiles(args, configFiles), { env: hostDevProfileEnv() }))
     process.exit(code)
     return

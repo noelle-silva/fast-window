@@ -189,13 +189,17 @@ iframe 插件入口 `main` 目前按 **JS 文件**处理：宿主会把它注入
 
 ## 目录与数据（当前实现）
 
-- 默认（便携）模式：
-  - 数据根目录：默认使用 **exe 同目录**（更稳定，不依赖启动时 cwd）。
-  - 也可以设置环境变量 `FAST_WINDOW_DATA_DIR` 指向你想要的数据根目录。
+- 默认（便携）模式与数据根目录优先级：
+  1. 程序本体旁边的启动配置 `launch.local.json` 中的 `dataDir`（绝对路径，参见 `launch/README.md`）。
+  2. 环境变量 `FAST_WINDOW_DATA_DIR`（给装在只读目录的 MSI 用户保留的数据目录开关）。
+  3. 程序本体所在目录（可写时，默认便携模式，不依赖启动时 cwd）。
+  4. 系统用户数据目录（MSI 默认装在 `Program Files` 等只读目录时的自动退回兜底）。
+  - 浏览器内核数据（WebView2）同样放在实例根目录下的 `webview2/`（装在只读目录且未指定覆盖路径时退回系统默认目录）。
+  - 多开实例由程序本体旁边的 `launch.local.json` 中的 `instance` 控制（带独立标识托盘、不改开机自启、不抢全局热键、不触发托管应用自启）。
   - 插件目录：`<数据根>/plugins/`（由 Rust 端 `get_plugins_dir` 决定）。
 - 正式版（release/MSI）：宿主不再随包预置任何插件；插件通过本地导入安装到 `<数据根>/plugins/`。
   - 数据目录：`<数据根>/data/`（由 Rust 端 `get_data_dir` 决定）。
-  - 注意：如果用 MSI 安装到 `Program Files` 这类目录，普通用户通常没有写权限；请使用可写目录（例如解压到 `D:\Apps\FastWindow\`），或设置 `FAST_WINDOW_DATA_DIR` 到可写路径。
+  - 注意：如果用 MSI 安装到 `Program Files` 这类只读目录，普通用户没有写权限，宿主会自动退回到系统用户目录；若希望把数据放到指定可写目录，可在可写目录便携运行，或设置 `FAST_WINDOW_DATA_DIR`（或配置 `launch.local.json` 的 `dataDir`）。
 - 宿主设置：`data/app.json`（例如 `wakeShortcut`：唤醒窗口的全局快捷键）。
 - 插件存储：推荐使用 Tauri 官方 store 插件（`plugin:store|*`）落盘 JSON（插件侧常用路径：`plugins/<pluginId>.json`；宿主实际落盘：`data/<pluginId>/<pluginId>.json`）。
 - 插件文件（宿主网关，`plugin_files_*`）：

@@ -265,26 +265,21 @@ pub(crate) fn builder_tail(builder: tauri::Builder<tauri::Wry>) -> tauri::Builde
                 paused: Mutex::new(false),
             });
 
-            let isolated_instance = crate::instance_identity::resolve_isolated_instance()
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
-
-            if let Some(isolated) = isolated_instance.as_ref() {
-                // 隔离实例只创建带后缀标识的独立托盘；不改自启注册表、不抢全局热键、
+            if let Some(instance) = crate::launch_config::current().instance() {
+                // 隔离实例只创建带实例标识的独立托盘；不改自启注册表、不抢全局热键、
                 // 不触发已注册应用自启、不主动弹窗，保证与正式版宿主互不干扰。
                 let _tray = build_host_tray(
                     app,
-                    &format!("显示窗口 ({})", isolated.suffix),
-                    &format!("退出 ({})", isolated.suffix),
-                    Some(&format!("Fast Window ({})", isolated.suffix)),
+                    &format!("显示窗口 ({instance})"),
+                    &format!("退出 ({instance})"),
+                    Some(&format!("Fast Window ({instance})")),
                 )
                 .map_err(|e| {
                     std::io::Error::new(
                         std::io::ErrorKind::Other,
-                        format!("隔离实例 {} 创建系统托盘失败: {e}", isolated.suffix),
+                        format!("隔离实例 {instance} 创建系统托盘失败: {e}"),
                     )
                 })?;
-                crate::instance_identity::write_ready_marker(isolated)
-                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
                 return Ok(());
             }
 

@@ -13,6 +13,8 @@ plugin-store/
 
 # Runtime app data
 data/
+webview2/
+webview2-dev-console/
 plugins/**/backup/
 plugins/**/*.map
 
@@ -50,6 +52,9 @@ npm-debug.log*
 .env
 .env.*
 !.env.example
+
+# 本地启动配置（由 launch/launch.example.json 复制或开分支时生成）
+launch/launch.local.json
 
 # TypeScript cache
 *.tsbuildinfo
