@@ -132,3 +132,51 @@ v5 App 在宿主里分成两类可见按钮：
 - App 能力 API：用于被宿主或 Quick Bar 调用，来自应用运行时声明，在能力登记簿里选取和配置。
 
 这两类按钮会一起出现在主页搜索列表里，但保存位置、读取通道和右键操作彼此独立。宿主快捷命令不会进入能力登记簿，App 能力 API 也不会写回应用注册档案。
+
+## Dev 控制台与 fw-dev 命令行
+
+dev 宿主（`FAST_WINDOW_HOST_PROFILE=dev` + debug 构建）会额外开放两样东西：
+
+- **Dev 控制台窗口**：设置 → Dev → 打开 Dev 控制台，输入短命令调度宿主下的应用。
+- **本地脚本入口**：`127.0.0.1:47821`，同一套动作的 HTTP 入口。
+
+两条入口共用 `host_actions` 这一份调度事实源，动作语义只在一处定义。
+
+### 端口可配置
+
+端口默认 `47821`，两侧各自持有一份配置、互不读取：
+
+- 宿主侧：设置 → Dev → 脚本入口端口，保存后**重启宿主**生效。
+- CLI 侧：`fw-dev config set-port <端口>`，或单次用 `--port <端口>`。
+
+改了一侧后把另一侧设成同一个值即可连通。端口被占用时宿主启动失败并如实报错，不会静默换端口——脚本需要一个确定的地址。
+
+### fw-dev 命令行
+
+`FW-dev-cli/` 是纯客户端，只把输入翻译成 HTTP 请求，不含任何动作语义。它是独立的 Rust 工程，与宿主分开构建：
+
+```bash
+cargo build --release --manifest-path FW-dev-cli/Cargo.toml   # 产物：FW-dev-cli/target/release/fw-dev.exe
+cargo test --manifest-path FW-dev-cli/Cargo.toml              # 单元测试 + 本地 HTTP 契约测试
+```
+
+常用命令：
+
+```bash
+fw-dev health                  # 宿主是否在线
+fw-dev apps                    # 已注册应用与运行态
+fw-dev stop venera             # 温和停止
+fw-dev kill venera             # 强制停止
+fw-dev register <exe 路径>      # 注册一个已安装应用
+fw-dev config show             # 查看当前端口配置
+fw-dev config set-port 50001   # 改 CLI 自己的端口
+```
+
+`register` 的目标是**已安装应用的入口 exe**：宿主会向上找到该应用的 `fw-app.json`，校验身份与 `windowsExecutable` 后写入注册表。它既能从 CLI 调用，也能直接从 Dev 控制台或 `curl` 走 HTTP：
+
+```bash
+curl -X POST http://127.0.0.1:47821/actions \
+  -H "Content-Type: application/json" \
+  -d '{"action":"register","target":"D:\\apps\\venera\\venera.exe"}'
+```
+

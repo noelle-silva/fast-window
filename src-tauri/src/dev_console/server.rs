@@ -10,8 +10,10 @@ use crate::app_lifecycle::manager::{app_status_inner, AppLifecycleManager};
 use crate::host_actions::{self, HostActionErrorCode, HostActionRequest};
 use crate::local_http::{self, LocalHttpRequest};
 
-/// 固定端口：脚本需要一个可写死的地址，因此端口被占用时宁可启动失败也不静默换端口。
-pub(crate) const DEV_CONSOLE_PORT: u16 = 47821;
+/// 默认端口：脚本需要一个可写死的地址，因此端口被占用时宁可启动失败也不静默换端口。
+pub(crate) const DEFAULT_DEV_CONSOLE_PORT: u16 = 47821;
+/// 宿主配置里覆盖默认端口的键名：CLI 与本服务各自持有一份端口，改一侧需同步改另一侧。
+pub(crate) const DEV_CONSOLE_PORT_CONFIG_KEY: &str = "devConsolePort";
 const BIND_ADDR: &str = "127.0.0.1";
 
 #[derive(Clone, Debug, Serialize)]
@@ -32,28 +34,31 @@ pub(crate) fn status() -> Option<&'static DevConsoleServerStatus> {
 /// 启动本地脚本入口。
 ///
 /// 只在 dev profile 由 setup 调用；正式宿主不监听该端口。
+/// 端口取自宿主配置（缺省 [`DEFAULT_DEV_CONSOLE_PORT`]），配置不合法即按默认值启动，
+/// 与被占用时一样把原因写进状态，由 Dev 面板如实展示。
 pub(crate) fn start(app: AppHandle, lifecycle: Arc<AppLifecycleManager>) {
-    let status = match TcpListener::bind((BIND_ADDR, DEV_CONSOLE_PORT)) {
+    let (port, config_error) = resolve_port(&app);
+    let status = match TcpListener::bind((BIND_ADDR, port)) {
         Ok(listener) => match thread::Builder::new()
             .name("fw-dev-console-server".to_string())
             .spawn(move || accept_loop(listener, app, lifecycle))
         {
             Ok(_) => DevConsoleServerStatus {
-                port: DEV_CONSOLE_PORT,
+                port,
                 listening: true,
-                error: None,
+                error: config_error,
             },
             Err(error) => DevConsoleServerStatus {
-                port: DEV_CONSOLE_PORT,
+                port,
                 listening: false,
                 error: Some(format!("启动 Dev 控制台服务线程失败: {error}")),
             },
         },
         Err(error) => {
-            let message = format!("绑定 {BIND_ADDR}:{DEV_CONSOLE_PORT} 失败: {error}");
+            let message = format!("绑定 {BIND_ADDR}:{port} 失败: {error}");
             eprintln!("[dev-console] {message}");
             DevConsoleServerStatus {
-                port: DEV_CONSOLE_PORT,
+                port,
                 listening: false,
                 error: Some(message),
             }
@@ -61,6 +66,58 @@ pub(crate) fn start(app: AppHandle, lifecycle: Arc<AppLifecycleManager>) {
     };
 
     let _ = SERVER_STATUS.set(status);
+}
+
+/// 端口事实源：宿主配置 `devConsolePort` 优先，非法或缺失时回落到默认端口。
+/// 返回值第二项是「配置有问题但仍启动了」的说明，不影响监听。
+fn resolve_port(app: &AppHandle) -> (u16, Option<String>) {
+    let configured = crate::config_store::read_app_config_map(app)
+        .get(DEV_CONSOLE_PORT_CONFIG_KEY)
+        .cloned();
+    match parse_configured_port(configured.as_ref()) {
+        Ok(port) => (port.unwrap_or(DEFAULT_DEV_CONSOLE_PORT), None),
+        Err(message) => (DEFAULT_DEV_CONSOLE_PORT, Some(message)),
+    }
+}
+
+/// 把配置里的原始值判成一个端口。
+///
+/// 三种结局：缺失即 `Ok(None)` 用默认端口；合法即 `Ok(Some(port))`；
+/// 存在但不可用即 `Err(说明)`，由调用方回落默认端口并把原因挂到状态上。
+fn parse_configured_port(raw: Option<&Value>) -> Result<Option<u16>, String> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    match raw.as_u64().and_then(|value| u16::try_from(value).ok()) {
+        Some(port) if port >= 1024 => Ok(Some(port)),
+        _ => Err(format!(
+            "配置项 {DEV_CONSOLE_PORT_CONFIG_KEY} 不是合法端口（1024-65535），已回落默认端口 {DEFAULT_DEV_CONSOLE_PORT}"
+        )),
+    }
+}
+
+/// 读取当前配置里声明的端口。缺失即默认值，配置不合法同样回落默认值。
+pub(crate) fn configured_port(app: &AppHandle) -> u16 {
+    let raw = crate::config_store::read_app_config_map(app)
+        .get(DEV_CONSOLE_PORT_CONFIG_KEY)
+        .cloned();
+    parse_configured_port(raw.as_ref())
+        .ok()
+        .flatten()
+        .unwrap_or(DEFAULT_DEV_CONSOLE_PORT)
+}
+
+/// 写入端口配置。
+///
+/// 只接受合法端口：写进一个用不了的值，只会让下次启动悄悄回落到默认值，
+/// 使用者反而更难发现配错了。写盘立即生效，重启宿主后由新端口监听。
+pub(crate) fn save_configured_port(app: &AppHandle, port: u16) -> Result<(), String> {
+    let value = Value::from(port);
+    parse_configured_port(Some(&value))?;
+    crate::config_store::update_app_config_map(app, |map| {
+        map.insert(DEV_CONSOLE_PORT_CONFIG_KEY.to_string(), value);
+        Ok(())
+    })
 }
 
 fn accept_loop(listener: TcpListener, app: AppHandle, lifecycle: Arc<AppLifecycleManager>) {
@@ -112,12 +169,14 @@ fn route(
 
 fn health_body(app: &AppHandle) -> Value {
     let package = app.package_info();
+    // 端口以实际监听值为准：配置改过之后，这里必须回传真实的那个。
+    let port = status().map_or(DEFAULT_DEV_CONSOLE_PORT, |status| status.port);
     json!({
         "ok": true,
         "name": package.name,
         "version": package.version.to_string(),
         "profile": "dev",
-        "port": DEV_CONSOLE_PORT,
+        "port": port,
     })
 }
 
@@ -192,4 +251,37 @@ fn to_value<T: Serialize>(value: T, fallback: &str) -> Value {
 
 fn error_body(code: &str, message: impl Into<String>) -> Value {
     json!({ "ok": false, "code": code, "message": message.into() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn configured_port_is_used_when_present() {
+        assert_eq!(parse_configured_port(Some(&json!(50001))), Ok(Some(50001)));
+    }
+
+    #[test]
+    fn missing_configuration_falls_back_to_default() {
+        assert_eq!(parse_configured_port(None), Ok(None));
+    }
+
+    #[test]
+    fn unusable_values_are_rejected_rather_than_silently_ignored() {
+        // 端口 0 / 特权端口 / 越界 / 非数字都必须报错，而不是悄悄用默认值糊过去。
+        for raw in [json!(0), json!(80), json!(70000), json!("abc"), json!(-1)] {
+            assert!(
+                parse_configured_port(Some(&raw)).is_err(),
+                "值 {raw} 应当被判为不合法"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_fractional_and_null_values() {
+        assert!(parse_configured_port(Some(&json!(5000.5))).is_err());
+        assert!(parse_configured_port(Some(&Value::Null)).is_err());
+    }
 }

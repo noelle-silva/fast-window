@@ -18,6 +18,7 @@ export const COMMAND_HELP: CommandHelpEntry[] = [
   { usage: 'info <应用>', description: '查看路径、版本与类型' },
   { usage: 'capability <应用>', description: '读取应用当前声明的能力' },
   { usage: 'env', description: '查看宿主注入的能力服务变量' },
+  { usage: 'register <exe>', description: '注册一个已安装应用（可用 cli 或 curl）' },
   { usage: 'clear', description: '清空执行流水（也可敲 cls）' },
   { usage: 'help', description: '显示这份命令清单（也可敲 ?）' },
 ]

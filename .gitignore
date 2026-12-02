@@ -23,6 +23,7 @@ src-tauri/target/
 apps/*/src-tauri/target/
 apps/*/src-tauri/binaries/
 apps/*/backend-go/*.exe
+FW-dev-cli/target/
 
 # 语言学习应用：参考词库（外部研究数据，不入库）
 apps/language-learning/reference-wordlists/

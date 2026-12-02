@@ -27,6 +27,43 @@ pub(crate) fn dev_console_server_status() -> Option<server::DevConsoleServerStat
     server::status().cloned()
 }
 
+/// 端口配置视图：`port` 是配置里声明的值，`activePort` 是本次实际监听的值。
+///
+/// 两者分开是有意的：改完配置必须重启宿主才生效，
+/// 只显示一个数字会让人以为改完立刻生效了。
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DevConsolePortView {
+    port: u16,
+    active_port: Option<u16>,
+    default_port: u16,
+}
+
+#[tauri::command]
+pub(crate) fn dev_console_port_get(app: AppHandle) -> Result<DevConsolePortView, String> {
+    crate::dev_profile::ensure_dev_profile()?;
+    Ok(DevConsolePortView {
+        port: server::configured_port(&app),
+        active_port: server::status()
+            .filter(|status| status.listening)
+            .map(|status| status.port),
+        default_port: server::DEFAULT_DEV_CONSOLE_PORT,
+    })
+}
+
+#[tauri::command]
+pub(crate) fn dev_console_port_set(app: AppHandle, port: u16) -> Result<DevConsolePortView, String> {
+    crate::dev_profile::ensure_dev_profile()?;
+    server::save_configured_port(&app, port)?;
+    Ok(DevConsolePortView {
+        port: server::configured_port(&app),
+        active_port: server::status()
+            .filter(|status| status.listening)
+            .map(|status| status.port),
+        default_port: server::DEFAULT_DEV_CONSOLE_PORT,
+    })
+}
+
 /// 启动阶段先把窗口建好并藏起来。
 ///
 /// Windows 上 WebView2 的窗口创建要占用主线程消息泵；在命令调用栈里同步建窗会互相等待，

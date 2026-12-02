@@ -81,6 +81,14 @@ export type DevConsoleServerStatus = {
   error?: string
 }
 
+export type DevConsolePortView = {
+  /// 配置里声明的端口，重启宿主后生效。
+  port: number
+  /// 本次实际监听的端口；未启动时为空。
+  activePort?: number
+  defaultPort: number
+}
+
 export function runHostCommand(command: string): Promise<HostActionResponse> {
   return invoke<HostActionResponse>('host_action_run_command', { command })
 }
@@ -91,6 +99,14 @@ export function openDevConsole(): Promise<void> {
 
 export function loadDevConsoleServerStatus(): Promise<DevConsoleServerStatus | null> {
   return invoke<DevConsoleServerStatus | null>('dev_console_server_status')
+}
+
+export function loadDevConsolePort(): Promise<DevConsolePortView> {
+  return invoke<DevConsolePortView>('dev_console_port_get')
+}
+
+export function saveDevConsolePort(port: number): Promise<DevConsolePortView> {
+  return invoke<DevConsolePortView>('dev_console_port_set', { port })
 }
 
 export function loadAppCatalog(): Promise<RegisteredApp[]> {

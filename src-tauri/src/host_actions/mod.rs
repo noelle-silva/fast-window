@@ -54,6 +54,11 @@ pub(crate) enum HostAppAction {
     Capability,
     /// 看宿主注入的能力服务环境变量；与任何应用目标无关。
     Env,
+    /// 注册一个尚未登记的应用：目标是一个已安装应用的可执行文件路径。
+    ///
+    /// 注册是写入动作而非查询，因此不参与「按名字找已注册应用」的目标解析，
+    /// 与 `env` 一样在 dispatcher 入口提前结算。
+    Register,
 }
 
 impl HostAppAction {
@@ -63,15 +68,18 @@ impl HostAppAction {
             Self::Stop | Self::ForceStop | Self::Restart => running,
             Self::Start => !running,
             Self::Status | Self::List | Self::Folder | Self::Info => true,
-            // capability 拒绝批量，env 完全忽略目标：两者都不存在「有哪些应用符合」这回事。
-            Self::Capability | Self::Env => false,
+            // capability 拒绝批量，env / register 完全忽略目标：三者都不存在「有哪些应用符合」这回事。
+            Self::Capability | Self::Env | Self::Register => false,
         }
     }
 
     fn permits_all_target(self) -> bool {
         // list 本身就是「看全部」，命令解析层已拒绝用户写 list <目标>；
-        // folder / capability 问的永远是「哪一个应用」，批量没有语义。
-        !matches!(self, Self::Folder | Self::Capability)
+        // folder / capability / register 问的永远是「哪一个应用」，批量没有语义。
+        !matches!(
+            self,
+            Self::Folder | Self::Capability | Self::Register
+        )
     }
 
     fn stop_mode(self) -> Option<AppStopMode> {
@@ -94,6 +102,7 @@ impl HostAppAction {
             Self::Info => "info",
             Self::Capability => "capability",
             Self::Env => "env",
+            Self::Register => "register",
         }
     }
 }
@@ -134,6 +143,8 @@ impl HostActionRequest {
                 HostAppAction::Status | HostAppAction::List | HostAppAction::Env => {
                     Ok(HostActionTarget::All)
                 }
+                // register 的目标是 exe 路径而非已注册应用，同样由 dispatcher 早返回结算。
+                HostAppAction::Register => Ok(HostActionTarget::All),
                 _ => Err(HostActionError::new(
                     HostActionErrorCode::MissingTarget,
                     format!("{} 需要目标，例如 {} venera", self.action.label(), self.action.label()),
@@ -188,6 +199,14 @@ pub(crate) enum HostAppOutcome {
     },
     Env {
         vars: Vec<HostEnvVar>,
+    },
+    /// 注册结果：如实区分本次是新建还是覆盖了已有记录。
+    Registered {
+        path: String,
+        version: String,
+        app_kind: String,
+        /// true 表示这次覆盖了同 id 的既有注册记录。
+        replaced: bool,
     },
     Failed {
         message: String,
@@ -299,6 +318,25 @@ pub(crate) async fn dispatch(
         });
     }
 
+    // register 的目标是待注册应用的 exe 路径，不属于已注册应用清单：
+    // 同样提前结算，避免「按名字在既有注册表里找应用」这条通道错误地承接它。
+    if action == HostAppAction::Register {
+        let path = match target {
+            HostActionTarget::App(raw) if !raw.trim().is_empty() => raw,
+            _ => {
+                return Err(HostActionError::new(
+                    HostActionErrorCode::MissingTarget,
+                    "register 需要应用的可执行文件路径，例如 register D:\\apps\\venera\\venera.exe",
+                ))
+            }
+        };
+        return Ok(HostActionResponse {
+            ok: true,
+            action,
+            results: vec![register_app(app, &path)],
+        });
+    }
+
     let catalog = list_catalog(app)?;
     let targets = resolve_targets(action, manager, &catalog, target)?;
 
@@ -335,8 +373,11 @@ async fn execute(
         HostAppAction::Folder => open_folder(app, &entry.id),
         HostAppAction::Info => read_info(app, &entry.id),
         HostAppAction::Capability => read_capabilities(app, manager, &entry.id).await,
-        // env 已在 dispatch 里结算，永远不会带着目标走到这里。
+        // env 与 register 已在 dispatch 里结算，永远不会带着目标走到这里。
         HostAppAction::Env => unreachable!("env 由 dispatch 提前结算，不进入单目标执行"),
+        HostAppAction::Register => {
+            unreachable!("register 由 dispatch 提前结算，不进入单目标执行")
+        }
     };
 
     result.unwrap_or_else(|message| HostAppOutcome::Failed { message })
@@ -464,6 +505,57 @@ fn host_env_result() -> HostActionResult {
         name: HOST_SCOPE_NAME.to_string(),
         duration_ms: started.elapsed().as_millis() as u64,
         outcome: HostAppOutcome::Env { vars },
+    }
+}
+
+/// 注册一个已安装但尚未登记的应用。
+///
+/// 识别依据是目标 exe 上溯找到的 `fw-app.json`，与前端注册面板同源；
+/// 写盘复用注册表的 upsert，覆盖与新建由该函数自身保证幂等。
+fn register_app(app: &AppHandle, exe_path: &str) -> HostActionResult {
+    let started = Instant::now();
+    let path = std::path::PathBuf::from(exe_path.trim());
+
+    let registration = match crate::app_installer::build_registration_record_from_exe(&path) {
+        Ok(registration) => registration,
+        Err(message) => return register_failed(exe_path, started, message),
+    };
+
+    let existed = crate::app_registry::load_registered_app_record(app, &registration.id)
+        .ok()
+        .flatten()
+        .is_some();
+
+    if let Err(message) =
+        crate::app_registry::upsert_registered_app_record(app, registration.record.clone())
+    {
+        return register_failed(exe_path, started, format!("注册应用失败: {message}"));
+    }
+
+    HostActionResult {
+        app_id: registration.id,
+        name: registration.name,
+        duration_ms: started.elapsed().as_millis() as u64,
+        outcome: HostAppOutcome::Registered {
+            path: registration.path,
+            version: registration.version,
+            app_kind: registration.app_kind,
+            replaced: existed,
+        },
+    }
+}
+
+/// 注册失败时仍要有一条结构化结果：路径本身就是当时唯一的已知身份。
+fn register_failed(
+    exe_path: &str,
+    started: Instant,
+    message: String,
+) -> HostActionResult {
+    HostActionResult {
+        app_id: exe_path.trim().to_string(),
+        name: exe_path.trim().to_string(),
+        duration_ms: started.elapsed().as_millis() as u64,
+        outcome: HostAppOutcome::Failed { message },
     }
 }
 
@@ -638,6 +730,55 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&HostActionErrorCode::TargetNotFound).unwrap(),
             "\"TARGET_NOT_FOUND\""
+        );
+    }
+
+    #[test]
+    fn register_serializes_to_camel_case() {
+        assert_eq!(
+            serde_json::to_string(&HostAppAction::Register).unwrap(),
+            "\"register\""
+        );
+    }
+
+    #[test]
+    fn registered_outcome_flattens_with_replaced_flag() {
+        let result = HostActionResult {
+            app_id: "venera".to_string(),
+            name: "Venera".to_string(),
+            duration_ms: 30,
+            outcome: HostAppOutcome::Registered {
+                path: "D:\\apps\\venera\\venera.exe".to_string(),
+                version: "1.2.3".to_string(),
+                app_kind: "desktop-app".to_string(),
+                replaced: true,
+            },
+        };
+
+        let value = serde_json::to_value(result).expect("serialize result");
+        assert_eq!(value["state"], "registered");
+        assert_eq!(value["version"], "1.2.3");
+        assert_eq!(value["appKind"], "desktop-app");
+        assert_eq!(value["replaced"], true);
+    }
+
+    #[test]
+    fn register_omits_target_at_the_request_layer() {
+        // register 的目标是路径而非已注册应用，结构化入口不该把它当作缺目标拒绝。
+        let request = HostActionRequest {
+            action: HostAppAction::Register,
+            target: String::new(),
+        };
+        assert_eq!(request.resolve_target().unwrap(), HostActionTarget::All);
+
+        // 写了路径则原样透传。
+        let request = HostActionRequest {
+            action: HostAppAction::Register,
+            target: "  D:\\apps\\venera.exe  ".to_string(),
+        };
+        assert_eq!(
+            request.resolve_target().unwrap(),
+            HostActionTarget::App("D:\\apps\\venera.exe".to_string())
         );
     }
 
