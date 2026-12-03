@@ -1,6 +1,6 @@
 //! 启动配置：程序本体旁边可选的 `launch.local.json`。
 //!
-//! 有这个文件就按里面的实例名与数据目录启动；没有就按默认方式启动。
+//! 有这个文件就按里面的实例名、数据目录与端口启动；没有就按默认方式启动。
 //! 读取只看程序本体所在目录，与从哪个工作目录启动无关。
 
 use std::fs;
@@ -12,6 +12,9 @@ use serde::Deserialize;
 
 pub(crate) const LAUNCH_CONFIG_FILE: &str = "launch.local.json";
 
+/// 可用端口下限：与 Dev 控制台对宿主配置的口径一致，特权端口不参与分配。
+pub(crate) const MIN_USABLE_PORT: u16 = 1024;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct LaunchConfigFile {
@@ -19,12 +22,18 @@ struct LaunchConfigFile {
     data_dir: Option<String>,
     /// 只在开发期给前端开发服务器用；程序本体只校验它。
     dev_server_port: Option<u16>,
+    /// Dev 控制台（本地脚本入口）的端口。
+    ///
+    /// 写在这里代表「这个分支就该用这个号」：多开时由 eucli-cf 在开分支那一刻分配，
+    /// 优先级高于宿主自己的配置，面板据此只读展示。
+    dev_console_port: Option<u16>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct LaunchConfig {
     instance: Option<String>,
     data_dir: Option<PathBuf>,
+    dev_console_port: Option<u16>,
 }
 
 static CURRENT: OnceLock<LaunchConfig> = OnceLock::new();
@@ -41,6 +50,7 @@ pub(crate) fn current() -> &'static LaunchConfig {
     static EMPTY: LaunchConfig = LaunchConfig {
         instance: None,
         data_dir: None,
+        dev_console_port: None,
     };
     CURRENT.get().unwrap_or(&EMPTY)
 }
@@ -52,6 +62,11 @@ impl LaunchConfig {
 
     pub(crate) fn data_dir_override(&self) -> Option<&Path> {
         self.data_dir.as_deref()
+    }
+
+    /// 启动文件指定的 Dev 控制台端口；没写就是 None，由宿主配置与默认值接手。
+    pub(crate) fn dev_console_port(&self) -> Option<u16> {
+        self.dev_console_port
     }
 
     /// 推算不依赖 Tauri AppHandle 的便携根目录：
@@ -136,7 +151,19 @@ fn parse(text: &str) -> Result<LaunchConfig, String> {
             Some(path)
         }
     };
-    Ok(LaunchConfig { instance, data_dir })
+    // 端口写错就当场拒绝启动：悄悄回落默认值，等于让「这个分支用哪个号」变成一句空话。
+    if let Some(port) = file.dev_console_port {
+        if port < MIN_USABLE_PORT {
+            return Err(format!(
+                "devConsolePort {port} 不合法：必须在 {MIN_USABLE_PORT}-65535 之间"
+            ));
+        }
+    }
+    Ok(LaunchConfig {
+        instance,
+        data_dir,
+        dev_console_port: file.dev_console_port,
+    })
 }
 
 fn is_valid_instance(value: &str) -> bool {
@@ -159,6 +186,7 @@ mod tests {
         assert_eq!(config, LaunchConfig::default());
         assert_eq!(config.instance(), None);
         assert_eq!(config.data_dir_override(), None);
+        assert_eq!(config.dev_console_port(), None);
     }
 
     #[test]
@@ -166,6 +194,41 @@ mod tests {
         let config = parse(r#"{ "instance": "192-multi", "devServerPort": 20001 }"#).unwrap();
         assert_eq!(config.instance(), Some("192-multi"));
         assert_eq!(config.data_dir_override(), None);
+        assert_eq!(config.dev_console_port(), None);
+    }
+
+    #[test]
+    fn parses_dev_console_port() {
+        // 这一项由 eucli-cf 开分支时分配，代表「这个分支的 Dev 控制台用哪个号」。
+        let config = parse(
+            r#"{ "instance": "192-multi", "devServerPort": 20001, "devConsolePort": 20002 }"#,
+        )
+        .unwrap();
+        assert_eq!(config.dev_console_port(), Some(20002));
+    }
+
+    #[test]
+    fn dev_console_port_accepts_boundary_values() {
+        let lowest = parse(r#"{ "devConsolePort": 1024 }"#).unwrap();
+        assert_eq!(lowest.dev_console_port(), Some(1024));
+
+        let highest = parse(r#"{ "devConsolePort": 65535 }"#).unwrap();
+        assert_eq!(highest.dev_console_port(), Some(65535));
+    }
+
+    #[test]
+    fn rejects_unusable_dev_console_port_rather_than_falling_back() {
+        // 特权端口与 0 都拒绝启动：回落默认值会让「分支用哪个号」变成空话。
+        for text in [
+            r#"{ "devConsolePort": 0 }"#,
+            r#"{ "devConsolePort": 80 }"#,
+            r#"{ "devConsolePort": -1 }"#,
+            r#"{ "devConsolePort": 65536 }"#,
+            r#"{ "devConsolePort": "abc" }"#,
+            r#"{ "devConsolePort": 20002.5 }"#,
+        ] {
+            assert!(parse(text).is_err(), "{text} 应当被拒绝");
+        }
     }
 
     #[test]
