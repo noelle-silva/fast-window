@@ -244,7 +244,7 @@ fn call(
     match result {
         Ok(value) => renderer(value),
         Err(error) if error.is_unreachable() => Rendered::failed(format!(
-            "{}\n\n检查两件事：宿主是否为 dev 构建并在运行；\n宿主端口与 fw-dev 端口是否为同一个值（fw-dev --port <端口> 或 config set-port <端口>）。",
+            "{}\n\n检查三件事：\n  1. 宿主是否为 dev 构建并在运行；\n  2. 分支的 Dev 控制台端口：看工作树根目录 launch/launch.local.json 的 devConsolePort；\n  3. 用 fw-dev --port <端口> 或 fw-dev config set-port <端口> 对齐该值。",
             error.message()
         )),
         Err(error) => Rendered::failed(error.message()),
@@ -276,8 +276,11 @@ pub fn help_text() -> String {
         "  register <exe>     注册一个已安装应用",
         "",
         "端口",
-        "  默认 47821。宿主与 CLI 各自持有一份端口配置，互不读取；",
-        "  改动一侧后，把另一侧设为同一个值即可连通。",
+        "  默认 47821，但开发分支通常不用这个默认值。",
+        "  分支的 Dev 控制台端口在开分支时由开发系统分配，写在工作树根目录的",
+        "  launch/launch.local.json 里，字段名 devConsolePort。",
+        "  连不上时先看那个字段，再用 --port <端口> 或 config set-port <端口> 对齐。",
+        "  CLI 不读该文件：它只认自己的 config.toml 与命令行参数。",
     ]
     .join("\n")
 }
@@ -360,6 +363,16 @@ mod tests {
         let error = parse(&args(&[])).unwrap_err();
         assert!(error.contains("fw-dev"));
         assert!(error.contains("用法"));
+    }
+
+    #[test]
+    fn help_points_at_the_branch_launch_config_for_the_port() {
+        // 分支端口由开分支时分配，默认值通常对不上：
+        // 帮助必须告诉使用者去哪儿看真实端口，否则连不上时只能瞎猜。
+        let help = help_text();
+        assert!(help.contains("launch/launch.local.json"));
+        assert!(help.contains("devConsolePort"));
+        assert!(help.contains("--port"));
     }
 
     #[test]

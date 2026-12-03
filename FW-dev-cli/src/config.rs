@@ -4,9 +4,10 @@
 //! - CLI 自己的配置文件 `config.toml`（放在可执行文件旁边）；
 //! - `--port` / `--host` 命令行参数，优先级最高。
 //!
-//! CLI 不去读宿主的任何文件。宿主有自己的端口配置，CLI 有自己的端口配置，
-//! 两边默认值相同即可直接连通；改了一边就把另一边也改成同一个值。
-//! 让 CLI 去翻宿主安装位置的文件，会把「路径无关」这个性质丢掉。
+//! CLI 不去读宿主的任何文件。宿主侧的端口由开分支时分配、写进工作树根目录的
+//! `launch/launch.local.json`（字段 `devConsolePort`），CLI 一侧由用户自己配；
+//! 两处设成同一个值才能连通。让 CLI 去翻宿主或工作树的文件，会把「路径无关」这个性质丢掉。
+//! [`DEFAULT_PORT`] 只是按下式书写代码时的缺省值，开发分支通常不用它。
 
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -14,6 +15,9 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 /// 与宿主 `dev_console::server::DEFAULT_DEV_CONSOLE_PORT` 对齐的默认端口。
+///
+/// 只在两侧都没显式配置时才有意义；开发分支的宿主端口由开分支时分配到
+/// `launch/launch.local.json`，通常不是这个值。
 pub const DEFAULT_PORT: u16 = 47821;
 /// 默认只连回环地址：dev 控制台对外只绑 127.0.0.1。
 pub const DEFAULT_HOST: &str = "127.0.0.1";
