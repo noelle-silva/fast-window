@@ -12,9 +12,29 @@ use crate::local_http::{self, LocalHttpRequest};
 
 /// 默认端口：脚本需要一个可写死的地址，因此端口被占用时宁可启动失败也不静默换端口。
 pub(crate) const DEFAULT_DEV_CONSOLE_PORT: u16 = 47821;
-/// 宿主配置里覆盖默认端口的键名：CLI 与本服务各自持有一份端口，改一侧需同步改另一侧。
+/// 宿主配置里覆盖默认端口的键名，也是启动配置 `launch.local.json` 里的同名项。
 pub(crate) const DEV_CONSOLE_PORT_CONFIG_KEY: &str = "devConsolePort";
 const BIND_ADDR: &str = "127.0.0.1";
+
+/// 端口来源。面板要如实说出「这个号是谁定的」，否则使用者会去改一处、被另一处盖住。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum DevConsolePortSource {
+    /// 启动配置 `launch.local.json` 按分支指定，宿主配置改不动它。
+    LaunchConfig,
+    /// 宿主配置里声明。
+    HostConfig,
+    /// 谁都没写，用默认值。
+    Default,
+}
+
+/// 端口裁决结果：值、来源、以及「配置有问题但仍启动了」的说明。
+#[derive(Clone, Debug)]
+pub(crate) struct ResolvedDevConsolePort {
+    pub(crate) port: u16,
+    pub(crate) source: DevConsolePortSource,
+    pub(crate) warning: Option<String>,
+}
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,10 +54,11 @@ pub(crate) fn status() -> Option<&'static DevConsoleServerStatus> {
 /// 启动本地脚本入口。
 ///
 /// 只在 dev profile 由 setup 调用；正式宿主不监听该端口。
-/// 端口取自宿主配置（缺省 [`DEFAULT_DEV_CONSOLE_PORT`]），配置不合法即按默认值启动，
-/// 与被占用时一样把原因写进状态，由 Dev 面板如实展示。
+/// 端口裁决见 [`resolve_port`]，不合法即按默认值启动并把原因写进状态，由 Dev 面板如实展示。
 pub(crate) fn start(app: AppHandle, lifecycle: Arc<AppLifecycleManager>) {
-    let (port, config_error) = resolve_port(&app);
+    let resolved = resolve_port(&app);
+    let port = resolved.port;
+    let config_error = resolved.warning;
     let status = match TcpListener::bind((BIND_ADDR, port)) {
         Ok(listener) => match thread::Builder::new()
             .name("fw-dev-console-server".to_string())
@@ -68,15 +89,53 @@ pub(crate) fn start(app: AppHandle, lifecycle: Arc<AppLifecycleManager>) {
     let _ = SERVER_STATUS.set(status);
 }
 
-/// 端口事实源：宿主配置 `devConsolePort` 优先，非法或缺失时回落到默认端口。
-/// 返回值第二项是「配置有问题但仍启动了」的说明，不影响监听。
-fn resolve_port(app: &AppHandle) -> (u16, Option<String>) {
+/// 端口事实源，优先级从高到低：
+///
+/// 1. 启动配置 `launch.local.json` 的 `devConsolePort`——由 eucli-cf 开分支时分配，
+///    代表「这个分支就该用这个号」，因此压过宿主配置；
+/// 2. 宿主配置里的同名项——单开时由 Dev 面板写入；
+/// 3. [`DEFAULT_DEV_CONSOLE_PORT`]。
+///
+/// `warning` 是「配置有问题但仍启动了」的说明，不影响监听。
+fn resolve_port(app: &AppHandle) -> ResolvedDevConsolePort {
     let configured = crate::config_store::read_app_config_map(app)
         .get(DEV_CONSOLE_PORT_CONFIG_KEY)
         .cloned();
-    match parse_configured_port(configured.as_ref()) {
-        Ok(port) => (port.unwrap_or(DEFAULT_DEV_CONSOLE_PORT), None),
-        Err(message) => (DEFAULT_DEV_CONSOLE_PORT, Some(message)),
+    decide_port(
+        crate::launch_config::current().dev_console_port(),
+        configured.as_ref(),
+    )
+}
+
+/// 纯裁决函数：三个候选值从高到低排一次，测试直接盯这一层。
+fn decide_port(
+    from_launch_config: Option<u16>,
+    from_host_config: Option<&Value>,
+) -> ResolvedDevConsolePort {
+    if let Some(port) = from_launch_config {
+        return ResolvedDevConsolePort {
+            port,
+            source: DevConsolePortSource::LaunchConfig,
+            warning: None,
+        };
+    }
+
+    match parse_configured_port(from_host_config) {
+        Ok(Some(port)) => ResolvedDevConsolePort {
+            port,
+            source: DevConsolePortSource::HostConfig,
+            warning: None,
+        },
+        Ok(None) => ResolvedDevConsolePort {
+            port: DEFAULT_DEV_CONSOLE_PORT,
+            source: DevConsolePortSource::Default,
+            warning: None,
+        },
+        Err(message) => ResolvedDevConsolePort {
+            port: DEFAULT_DEV_CONSOLE_PORT,
+            source: DevConsolePortSource::Default,
+            warning: Some(message),
+        },
     }
 }
 
@@ -89,35 +148,48 @@ fn parse_configured_port(raw: Option<&Value>) -> Result<Option<u16>, String> {
         return Ok(None);
     };
     match raw.as_u64().and_then(|value| u16::try_from(value).ok()) {
-        Some(port) if port >= 1024 => Ok(Some(port)),
+        Some(port) if port >= crate::launch_config::MIN_USABLE_PORT => Ok(Some(port)),
         _ => Err(format!(
-            "配置项 {DEV_CONSOLE_PORT_CONFIG_KEY} 不是合法端口（1024-65535），已回落默认端口 {DEFAULT_DEV_CONSOLE_PORT}"
+            "配置项 {DEV_CONSOLE_PORT_CONFIG_KEY} 不是合法端口（{}-65535），已回落默认端口 {DEFAULT_DEV_CONSOLE_PORT}",
+            crate::launch_config::MIN_USABLE_PORT
         )),
     }
 }
 
-/// 读取当前配置里声明的端口。缺失即默认值，配置不合法同样回落默认值。
-pub(crate) fn configured_port(app: &AppHandle) -> u16 {
-    let raw = crate::config_store::read_app_config_map(app)
-        .get(DEV_CONSOLE_PORT_CONFIG_KEY)
-        .cloned();
-    parse_configured_port(raw.as_ref())
-        .ok()
-        .flatten()
-        .unwrap_or(DEFAULT_DEV_CONSOLE_PORT)
+/// 读取当前生效的端口裁决结果，供 Dev 面板展示「这个号是谁定的」。
+pub(crate) fn resolved_port(app: &AppHandle) -> ResolvedDevConsolePort {
+    resolve_port(app)
 }
 
 /// 写入端口配置。
 ///
 /// 只接受合法端口：写进一个用不了的值，只会让下次启动悄悄回落到默认值，
 /// 使用者反而更难发现配错了。写盘立即生效，重启宿主后由新端口监听。
+///
+/// 启动配置已指定端口时拒绝写入：那份文件才是这个分支的事实源，
+/// 让它被一个永远不生效的值悄悄盖住，比直接报错更难查。
 pub(crate) fn save_configured_port(app: &AppHandle, port: u16) -> Result<(), String> {
+    ensure_host_config_writable(crate::launch_config::current().dev_console_port())?;
     let value = Value::from(port);
     parse_configured_port(Some(&value))?;
     crate::config_store::update_app_config_map(app, |map| {
         map.insert(DEV_CONSOLE_PORT_CONFIG_KEY.to_string(), value);
         Ok(())
     })
+}
+
+/// 端口由启动配置指定时，宿主配置这条路要关上。
+///
+/// 说清「谁在压着它、该去改哪」，比让人在面板里改完发现没反应强得多。
+fn ensure_host_config_writable(from_launch_config: Option<u16>) -> Result<(), String> {
+    match from_launch_config {
+        None => Ok(()),
+        Some(port) => Err(format!(
+            "当前端口 {port} 由启动配置 {} 指定，宿主设置改不动它；\
+             要换端口请改那份文件里的 {DEV_CONSOLE_PORT_CONFIG_KEY}",
+            crate::launch_config::LAUNCH_CONFIG_FILE
+        )),
+    }
 }
 
 fn accept_loop(listener: TcpListener, app: AppHandle, lifecycle: Arc<AppLifecycleManager>) {
@@ -283,5 +355,81 @@ mod tests {
     fn rejects_fractional_and_null_values() {
         assert!(parse_configured_port(Some(&json!(5000.5))).is_err());
         assert!(parse_configured_port(Some(&Value::Null)).is_err());
+    }
+
+    #[test]
+    fn launch_config_wins_over_host_config() {
+        // 分支里那份启动配置代表「这个分支就该用这个号」，面板里改的宿主配置压不过它。
+        let resolved = decide_port(Some(20002), Some(&json!(50001)));
+        assert_eq!(resolved.port, 20002);
+        assert_eq!(resolved.source, DevConsolePortSource::LaunchConfig);
+        assert_eq!(resolved.warning, None);
+    }
+
+    #[test]
+    fn host_config_is_used_when_launch_config_is_silent() {
+        let resolved = decide_port(None, Some(&json!(50001)));
+        assert_eq!(resolved.port, 50001);
+        assert_eq!(resolved.source, DevConsolePortSource::HostConfig);
+    }
+
+    #[test]
+    fn default_port_is_used_when_nobody_speaks() {
+        let resolved = decide_port(None, None);
+        assert_eq!(resolved.port, DEFAULT_DEV_CONSOLE_PORT);
+        assert_eq!(resolved.source, DevConsolePortSource::Default);
+        assert_eq!(resolved.warning, None);
+    }
+
+    #[test]
+    fn unusable_host_config_falls_back_and_explains_itself() {
+        let resolved = decide_port(None, Some(&json!(80)));
+        assert_eq!(resolved.port, DEFAULT_DEV_CONSOLE_PORT);
+        assert_eq!(resolved.source, DevConsolePortSource::Default);
+        assert!(
+            resolved.warning.is_some(),
+            "回落必须带原因，否则使用者查不到为什么端口没生效"
+        );
+    }
+
+    #[test]
+    fn launch_config_shadows_a_broken_host_config_without_warning() {
+        // 启动配置已经定死端口时，宿主配置里的旧值连警告都不该产生：它根本不参与裁决。
+        let resolved = decide_port(Some(20002), Some(&json!(80)));
+        assert_eq!(resolved.port, 20002);
+        assert_eq!(resolved.source, DevConsolePortSource::LaunchConfig);
+        assert_eq!(resolved.warning, None);
+    }
+
+    #[test]
+    fn port_source_serializes_to_camel_case_for_the_panel() {
+        for (source, expected) in [
+            (DevConsolePortSource::LaunchConfig, "\"launchConfig\""),
+            (DevConsolePortSource::HostConfig, "\"hostConfig\""),
+            (DevConsolePortSource::Default, "\"default\""),
+        ] {
+            assert_eq!(serde_json::to_string(&source).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn saving_host_config_is_refused_when_launch_config_pins_the_port() {
+        // 面板里写一个永远不生效的值，比不让写更糟：这里必须明确拒绝并指出该改哪。
+        let error = ensure_host_config_writable(Some(20002))
+            .expect_err("端口被启动配置钉住时不应允许写宿主配置");
+        assert!(error.contains("20002"), "报错要指出当前端口：{error}");
+        assert!(
+            error.contains(crate::launch_config::LAUNCH_CONFIG_FILE),
+            "报错要指出该改哪份文件：{error}"
+        );
+        assert!(
+            error.contains(DEV_CONSOLE_PORT_CONFIG_KEY),
+            "报错要指出该改哪个字段：{error}"
+        );
+    }
+
+    #[test]
+    fn saving_host_config_is_allowed_when_launch_config_is_silent() {
+        assert_eq!(ensure_host_config_writable(None), Ok(()));
     }
 }

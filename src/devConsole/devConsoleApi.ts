@@ -81,12 +81,20 @@ export type DevConsoleServerStatus = {
   error?: string
 }
 
+/// 端口来源：面板据此说明「这个号是谁定的」。
+/// 启动配置按分支指定时，宿主配置改不动它，输入框只读。
+export type DevConsolePortSource = 'launchConfig' | 'hostConfig' | 'default'
+
 export type DevConsolePortView = {
   /// 配置里声明的端口，重启宿主后生效。
   port: number
   /// 本次实际监听的端口；未启动时为空。
   activePort?: number
   defaultPort: number
+  /// 这个端口是谁定的。
+  source: DevConsolePortSource
+  /// 由启动配置指定时，对应的文件名。
+  launchConfigFile?: string
 }
 
 export function runHostCommand(command: string): Promise<HostActionResponse> {

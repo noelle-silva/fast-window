@@ -60,6 +60,9 @@ export default function HostDevToolsPanel({ panelSx }: HostDevToolsPanelProps) {
     Number.isInteger(pendingPort) &&
     pendingPort >= 1024 &&
     pendingPort <= 65535
+  // 端口由启动配置按分支指定时，宿主配置改不动它：输入与保存一起锁住，
+  // 让人在面板里改一个永远不生效的值，比不给改更糟。
+  const portPinned = portView?.source === 'launchConfig'
 
   async function savePort() {
     if (!portValid) {
@@ -174,12 +177,14 @@ export default function HostDevToolsPanel({ panelSx }: HostDevToolsPanelProps) {
             value={portInput}
             onChange={event => setPortInput(event.target.value)}
             placeholder={String(portView?.defaultPort ?? 47821)}
-            disabled={savingPort || !portView}
+            disabled={savingPort || !portView || portPinned}
             error={portInput.trim() !== '' && !portValid}
             helperText={
-              portView
-                ? `默认 ${portView.defaultPort}；fw-dev 需设为同一个值`
-                : '仅在 dev 宿主可配置'
+              portPinned
+                ? `由 ${portView?.launchConfigFile ?? 'launch.local.json'} 按分支指定，本面板不可改`
+                : portView
+                  ? `默认 ${portView.defaultPort}；fw-dev 需设为同一个值`
+                  : '仅在 dev 宿主可配置'
             }
             inputProps={{ 'aria-label': 'Dev 控制台端口' }}
             sx={{ ...hostTextFieldSx, minWidth: 180 }}
@@ -187,13 +192,19 @@ export default function HostDevToolsPanel({ panelSx }: HostDevToolsPanelProps) {
           <Button
             size="small"
             variant="text"
-            disabled={savingPort || !portView || !portDirty || !portValid}
+            disabled={savingPort || !portView || portPinned || !portDirty || !portValid}
             onClick={() => void savePort()}
             sx={{ ...hostButtonSx, mt: 0.25 }}
           >
             保存端口
           </Button>
         </Stack>
+
+        {portPinned ? (
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+            要换这个分支的端口，请改启动配置里的 devConsolePort。
+          </Typography>
+        ) : null}
 
         {portView && portView.activePort && portView.activePort !== portView.port ? (
           <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>

@@ -27,41 +27,58 @@ pub(crate) fn dev_console_server_status() -> Option<server::DevConsoleServerStat
     server::status().cloned()
 }
 
-/// 端口配置视图：`port` 是配置里声明的值，`activePort` 是本次实际监听的值。
+/// 端口配置视图：`port` 是当前生效的值，`activePort` 是本次实际监听的值。
 ///
 /// 两者分开是有意的：改完配置必须重启宿主才生效，
 /// 只显示一个数字会让人以为改完立刻生效了。
+///
+/// `source` 说明这个号是谁定的：启动配置按分支指定时，宿主配置改不动它，
+/// 面板必须据此只读展示，否则使用者会在面板里改一处、被另一处静默盖住。
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DevConsolePortView {
     port: u16,
     active_port: Option<u16>,
     default_port: u16,
+    source: server::DevConsolePortSource,
+    /// 由启动配置指定时，面板展示的文件名（不含目录，避免泄漏本机路径）。
+    launch_config_file: Option<String>,
+}
+
+impl DevConsolePortView {
+    fn from_resolved(resolved: server::ResolvedDevConsolePort) -> Self {
+        DevConsolePortView {
+            port: resolved.port,
+            active_port: server::status()
+                .filter(|status| status.listening)
+                .map(|status| status.port),
+            default_port: server::DEFAULT_DEV_CONSOLE_PORT,
+            source: resolved.source,
+            launch_config_file: match resolved.source {
+                server::DevConsolePortSource::LaunchConfig => {
+                    Some(crate::launch_config::LAUNCH_CONFIG_FILE.to_string())
+                }
+                _ => None,
+            },
+        }
+    }
 }
 
 #[tauri::command]
 pub(crate) fn dev_console_port_get(app: AppHandle) -> Result<DevConsolePortView, String> {
     crate::dev_profile::ensure_dev_profile()?;
-    Ok(DevConsolePortView {
-        port: server::configured_port(&app),
-        active_port: server::status()
-            .filter(|status| status.listening)
-            .map(|status| status.port),
-        default_port: server::DEFAULT_DEV_CONSOLE_PORT,
-    })
+    Ok(DevConsolePortView::from_resolved(server::resolved_port(
+        &app,
+    )))
 }
 
 #[tauri::command]
 pub(crate) fn dev_console_port_set(app: AppHandle, port: u16) -> Result<DevConsolePortView, String> {
     crate::dev_profile::ensure_dev_profile()?;
     server::save_configured_port(&app, port)?;
-    Ok(DevConsolePortView {
-        port: server::configured_port(&app),
-        active_port: server::status()
-            .filter(|status| status.listening)
-            .map(|status| status.port),
-        default_port: server::DEFAULT_DEV_CONSOLE_PORT,
-    })
+    Ok(DevConsolePortView::from_resolved(server::resolved_port(
+        &app,
+    )))
 }
 
 /// 启动阶段先把窗口建好并藏起来。
