@@ -1,4 +1,5 @@
 {
   "instance": "{{instance}}",
-  "devServerPort": {{port.dev}}
+  "devServerPort": {{port.dev}},
+  "devConsolePort": {{port.devConsole}}
 }

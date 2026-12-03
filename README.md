@@ -151,6 +151,8 @@ dev 宿主（`FAST_WINDOW_HOST_PROFILE=dev` + debug 构建）会额外开放两�
 
 改了一侧后把另一侧设成同一个值即可连通。端口被占用时宿主启动失败并如实报错，不会静默换端口——脚本需要一个确定的地址。
 
+分支开发时，宿主侧的端口还可以由 `launch/launch.local.json` 的 `devConsolePort` 指定：这一项由 `eucli-cf` 开分支时分配，优先级高于面板里的设置，面板会锁定输入并说明来源。这样多个分支同时跑时，各自的 Dev 控制台端口互不重复。详见 `launch/README.md`。
+
 ### fw-dev 命令行
 
 `FW-dev-cli/` 是纯客户端，只把输入翻译成 HTTP 请求，不含任何动作语义。它是独立的 Rust 工程，与宿主分开构建：
