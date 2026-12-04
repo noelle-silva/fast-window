@@ -120,19 +120,19 @@ apps/<app-id>/
 
 | 命令 | 作用 | 输出/影响 |
 |---|---|---|
-| `npm run build:exe` | 裸 Tauri exe 构建 | `src-tauri/target/release/` |
-| `npm run build:app` | 完整生成本地 release app 容器 | 只替换 `dist-app/v5-windows/package/` |
-| `npm run build:app:dev` | 完整生成本地 dev app 容器 | 只替换 `dist-app/v5-windows-dev/package/` |
-| `npm run build:app:exe` | 只重建并同步入口 exe 到已存在的 package | 替换 `dist-app/v5-windows/package/<entry>.exe` |
-| `npm run build:app:exe:dev` | 只重建并同步 dev 入口 exe | 替换 `dist-app/v5-windows-dev/package/<entry>.exe` |
-| `npm run build:app:package` | 生成商店 zip（应用产出区 `.tmp/dist-v5-apps/`） | 商店包 zip |
-| `npm run apps:version:check` / `npm run apps:bump` | 版本校验 / 递增 | 五处版本文件 |
+| `pnpm run build:exe` | 裸 Tauri exe 构建 | `src-tauri/target/release/` |
+| `pnpm run build:app` | 完整生成本地 release app 容器 | 只替换 `dist-app/v5-windows/package/` |
+| `pnpm run build:app:dev` | 完整生成本地 dev app 容器 | 只替换 `dist-app/v5-windows-dev/package/` |
+| `pnpm run build:app:exe` | 只重建并同步入口 exe 到已存在的 package | 替换 `dist-app/v5-windows/package/<entry>.exe` |
+| `pnpm run build:app:exe:dev` | 只重建并同步 dev 入口 exe | 替换 `dist-app/v5-windows-dev/package/<entry>.exe` |
+| `pnpm run build:app:package` | 生成商店 zip（应用产出区 `.tmp/dist-v5-apps/`） | 商店包 zip |
+| `pnpm run apps:version:check` / `pnpm run apps:bump` | 版本校验 / 递增 | 五处版本文件 |
 
 只读动作清单（应用根目录 `eucli-run.json`）：
 
 | 动作 | 命令 | 作用 |
 |---|---|---|
-| `test` | `npm run test` | 运行应用单元测试 |
+| `test` | `pnpm run test` | 运行应用单元测试 |
 | `version-check` | `node scripts/bump-app-version.mjs --check` | 版本一致性校验 |
 | `version-dry` | `node scripts/bump-app-version.mjs --dry-run` | 版本递增预演 |
 
@@ -143,31 +143,31 @@ apps/<app-id>/
 首次本地注册或资源、图标、命令、打包清单变化后：
 
 ```powershell
-npm --prefix apps/<app-id> run build:app
+pnpm --prefix apps/<app-id> run build:app
 ```
 
 首次本地注册 dev 版，或 dev 版资源、图标、命令、打包清单变化后：
 
 ```powershell
-npm --prefix apps/<app-id> run build:app:dev
+pnpm --prefix apps/<app-id> run build:app:dev
 ```
 
 只改了入口 exe 代码，希望保留注册路径并快速替换：
 
 ```powershell
-npm --prefix apps/<app-id> run build:app:exe
+pnpm --prefix apps/<app-id> run build:app:exe
 ```
 
 只改了入口 exe 代码，希望保留 dev 注册路径并快速替换：
 
 ```powershell
-npm --prefix apps/<app-id> run build:app:exe:dev
+pnpm --prefix apps/<app-id> run build:app:exe:dev
 ```
 
 正式发布（应用产出成品，凭据与发布流程由外部 `fw-release-protocol` 体系独立持有）：
 
 ```powershell
-npm --prefix apps/<app-id> run build:app:package
+pnpm --prefix apps/<app-id> run build:app:package
 ```
 
 ### 架构
@@ -201,18 +201,18 @@ dist-app/v5-windows[-dev]/package/    （本地注册容器，装配只替换 pa
 ## 验收命令
 
 ```powershell
-npm --prefix apps/v5-reference-app-go run build:backend
-npm --prefix apps/v5-reference-app-go run apps:version:check
-npm --prefix apps/v5-reference-app-go run apps:bump:dry
+pnpm --prefix apps/v5-reference-app-go run build:backend
+pnpm --prefix apps/v5-reference-app-go run apps:version:check
+pnpm --prefix apps/v5-reference-app-go run apps:bump:dry
 go test ./...
-npm --prefix apps/v5-reference-app-go run build:ui
+pnpm --prefix apps/v5-reference-app-go run build:ui
 cargo check --manifest-path apps/v5-reference-app-go/src-tauri/Cargo.toml
-npm --prefix apps/v5-reference-app-go exec -- tsc --noEmit
-npm --prefix apps/v5-reference-app-go exec -- vite build
-npm --prefix apps/v5-reference-app-go run build:exe:dev
-npm --prefix apps/v5-reference-app-go run build:app
-npm --prefix apps/v5-reference-app-go run build:app:dev
-npm --prefix apps/v5-reference-app-go run build:app:exe:dev
+pnpm --prefix apps/v5-reference-app-go exec -- tsc --noEmit
+pnpm --prefix apps/v5-reference-app-go exec -- vite build
+pnpm --prefix apps/v5-reference-app-go run build:exe:dev
+pnpm --prefix apps/v5-reference-app-go run build:app
+pnpm --prefix apps/v5-reference-app-go run build:app:dev
+pnpm --prefix apps/v5-reference-app-go run build:app:exe:dev
 ```
 
 `go test ./...` 需要在 `apps/v5-reference-app-go/backend-go` 目录执行，或使用等价的 `go test ./apps/v5-reference-app-go/backend-go/...` 风格命令。

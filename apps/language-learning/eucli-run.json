@@ -1,7 +1,7 @@
 {
   "$comment": "language-learning 动作清单（eucli-run.json），默认工作目录为应用根目录；仅保留只读检查动作。",
   "actions": {
-    "test": "npm run test",
+    "test": "pnpm run test",
     "version-check": "node scripts/bump-app-version.mjs --check",
     "version-dry": "node scripts/bump-app-version.mjs --dry-run"
   }
