@@ -184,3 +184,16 @@ curl -X POST http://127.0.0.1:47821/actions \
   -d '{"action":"register","target":"D:\\apps\\venera\\venera.exe"}'
 ```
 
+### 发布 fw-dev
+
+`fw-dev` 不随宿主出包，单独发布到 `eucli-cli-release`。版本号即发布依据：要发新版本就先改 `FW-dev-cli/Cargo.toml` 的 `version`，脚本不替你决定版本。
+
+```bash
+npm run fw-dev:release:dry   # 编译、打包、预演发布（不上传、不改索引）
+npm run fw-dev:release       # 真发
+```
+
+脚本只做工程内那部分——读版本、编译、把产物摆成 zip + exe + SHA256SUMS 三个资产；上传与索引维护交给 `eucli-release`，它自己算哈希并保证「资产与索引」一起成立。产物名与索引里的既有条目同构（如 `fw-dev-v0.1.1-win32-x64.zip`）。
+
+前置条件是 `eucli-release` 可用且 target `eucli-cli` 已配置，脚本会先检查再动手。
+
