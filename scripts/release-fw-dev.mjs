@@ -24,7 +24,7 @@ const OUT_DIR_NAME = '.fw-dev-release'
 export function fwDevReleaseUsage(commandName = 'node scripts/release-fw-dev.mjs') {
   return [
     'Usage:',
-    `  ${commandName} [--dry-run] [--no-build] [--out <dir>]`,
+    `  ${commandName} [--dry-run] [--no-build] [--force] [--out <dir>]`,
     '',
     '按 FW-dev-cli/Cargo.toml 里的版本发布 fw-dev，版本号即发布依据：',
     '要发新版本就先改 Cargo.toml，这里不替你决定版本。',
@@ -32,6 +32,7 @@ export function fwDevReleaseUsage(commandName = 'node scripts/release-fw-dev.mjs
     'Options:',
     '  --dry-run   走完整条链路但不上传、不写索引（eucli-release 的预演）',
     '  --no-build  复用已有的 release 产物，不重新编译',
+    '  --force     允许覆盖同版本已存在的资产（修索引条目时用）',
     '  --out <dir> 资产暂存目录（默认 .fw-dev-release，每次清空重建）',
     '  --keep      保留暂存目录（排查产物问题时用）',
     '  -h, --help  显示本说明',
@@ -42,7 +43,13 @@ export function fwDevReleaseUsage(commandName = 'node scripts/release-fw-dev.mjs
 }
 
 export function parseFwDevReleaseArgs(argv, commandName) {
-  const out = { dryRun: false, noBuild: false, keep: false, outDir: path.join(rootDir, OUT_DIR_NAME) }
+  const out = {
+    dryRun: false,
+    noBuild: false,
+    force: false,
+    keep: false,
+    outDir: path.join(rootDir, OUT_DIR_NAME),
+  }
   const args = scriptArgs(argv)
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
@@ -51,6 +58,7 @@ export function parseFwDevReleaseArgs(argv, commandName) {
       process.exit(0)
     } else if (arg === '--dry-run') out.dryRun = true
     else if (arg === '--no-build') out.noBuild = true
+    else if (arg === '--force') out.force = true
     else if (arg === '--keep') out.keep = true
     else if (arg === '--out') {
       const value = args[++i]
@@ -63,22 +71,53 @@ export function parseFwDevReleaseArgs(argv, commandName) {
 
 /// 交给 eucli-release 的条目模板。
 ///
-/// 只写它不认识的字段里「由本工程决定」的部分：id 与资产清单由工具注入，
-/// 这里补上发布文案与条目展示名。展示名跟随版本，所以用 `{{version}}`。
+/// 工具只替换模板里出现的占位符，**不会**自动补齐字段——漏写一个，
+/// 索引里那条就少一个，使用者按版本查的时候会查不到。所以模板必须写全。
+///
+/// 曾经漏掉 version/tag 发布过一次，索引里那条当场少了两字段。
+/// 现在由 [`assertEntryTemplateComplete`] 在发布前拦下。
+///
+/// 这里只要求「字段存在且引用了正确的占位符」，不要求值等于占位符本身：
+/// 展示名可以带前缀（`fw-dev v{{version}}`），字段只要含那个占位符就够。
+const ENTRY_REQUIRED_PLACEHOLDERS = {
+  name: '{{version}}',
+  tag: '{{tag}}',
+  version: '{{version}}',
+  assets: '{{assets}}',
+}
+
 export function buildEntryTemplate() {
   return {
     id: CLI_RELEASE_ID,
     name: `${CLI_RELEASE_ID} v{{version}}`,
+    tag: `{{tag}}`,
+    version: '{{version}}',
     description: CLI_RELEASE_DESCRIPTION,
     assets: '{{assets}}',
   }
+}
+
+/// 发布前确认模板字段齐全。
+///
+/// 少一个字段不会报错，只会让索引里那条悄悄少一块——错已经发出去了才被发现。
+export function assertEntryTemplateComplete(entry) {
+  for (const [field, placeholder] of Object.entries(ENTRY_REQUIRED_PLACEHOLDERS)) {
+    const value = entry[field]
+    if (typeof value !== 'string' || !value.includes(placeholder)) {
+      throw new Error(`条目模板字段 ${field} 必须包含 ${placeholder}，实际 ${JSON.stringify(value)}`)
+    }
+  }
+  if (!entry.id) throw new Error('条目模板缺少 id')
+  if (!entry.description) throw new Error('条目模板缺少 description')
+  return entry
 }
 
 /// 把条目模板落盘：eucli-release 的 `--entry` 只接受文件。
 async function writeEntryTemplate(outDir) {
   const entryPath = path.join(outDir, 'entry.json')
   // `{{assets}}` 是字符串占位符，替换后仍是 JSON 值，直接序列化即可交给工具。
-  await fs.writeFile(entryPath, JSON.stringify(buildEntryTemplate(), null, 2), 'utf8')
+  const entry = assertEntryTemplateComplete(buildEntryTemplate())
+  await fs.writeFile(entryPath, JSON.stringify(entry, null, 2), 'utf8')
   return entryPath
 }
 
@@ -139,6 +178,7 @@ export async function releaseFwDev(argv, commandName) {
   ]
   for (const asset of assets) args.push('--asset', asset)
   if (opts.dryRun) args.push('--dry-run')
+  if (opts.force) args.push('--force')
 
   await run('eucli-release', args, rootDir)
 

@@ -17,7 +17,11 @@ import {
   releaseZipName,
 } from '../lib/fw-dev-release.mjs'
 import { buildChecksumText, buildSingleFileZip, packReleaseAssets } from '../lib/fw-dev-pack.mjs'
-import { buildEntryTemplate, parseFwDevReleaseArgs } from '../release-fw-dev.mjs'
+import {
+  assertEntryTemplateComplete,
+  buildEntryTemplate,
+  parseFwDevReleaseArgs,
+} from '../release-fw-dev.mjs'
 
 function tempDir(name) {
   return fs.mkdtemp(path.join(os.tmpdir(), `fw-dev-release-${name}-`))
@@ -147,6 +151,36 @@ test('条目模板把资产清单交给工具注入', () => {
   assert.equal(entry.id, 'fw-dev')
   assert.equal(entry.assets, '{{assets}}', '资产清单由 eucli-release 计算并注入')
   assert.equal(entry.name, 'fw-dev v{{version}}', '展示名跟随版本')
+})
+
+test('条目模板写全每个字段', () => {
+  // 工具只替换模板里出现的占位符，不会自动补齐：
+  // 漏写 version/tag，索引里那条就查不到版本。
+  const entry = buildEntryTemplate()
+  assert.equal(entry.version, '{{version}}')
+  assert.equal(entry.tag, '{{tag}}')
+  assert.equal(entry.description, 'Command-line client for the Fast Window dev console')
+  assert.deepEqual(Object.keys(entry).sort(), [
+    'assets',
+    'description',
+    'id',
+    'name',
+    'tag',
+    'version',
+  ])
+})
+
+test('字段缺失的条目模板在发布前被拦下', () => {
+  // 少一个字段不会报错，只会让索引里那条悄悄少一块——必须提前拦。
+  const { version: _omitted, ...missingVersion } = buildEntryTemplate()
+  assert.throws(() => assertEntryTemplateComplete(missingVersion), /version/)
+
+  const { assets: _dropped, ...missingAssets } = buildEntryTemplate()
+  // 校验按字段顺序走，缺 assets 时可能先撞上别的字段，拦下即可。
+  assert.throws(() => assertEntryTemplateComplete(missingAssets))
+
+  assert.throws(() => assertEntryTemplateComplete({ ...buildEntryTemplate(), id: '' }), /id/)
+  assert.doesNotThrow(() => assertEntryTemplateComplete(buildEntryTemplate()))
 })
 
 test('默认不上传，必须显式指定才真发', () => {
