@@ -48,26 +48,57 @@ function cmdQuote(value) {
   return `"${raw.replaceAll('%', '%%').replace(/["^]/g, match => `^${match}`)}"`
 }
 
-function resolveSpawnSpec(command, args) {
-  if (process.platform === 'win32' && command === 'npm') {
-    return {
-      command: process.env.ComSpec || 'cmd.exe',
-      args: ['/d', '/s', '/c', ['npm.cmd', ...args].map(cmdQuote).join(' ')],
-    }
+/// 把一次启动交给命令行解释器。
+///
+/// 名字查找、扩展名顺序、批处理与可执行文件的区别，全部由它按系统规则处理。
+/// 这里只负责把参数拼成一行——所以转义必须保守，宁可多包引号。
+function commandShellSpec(command, args) {
+  return {
+    command: process.env.ComSpec || 'cmd.exe',
+    args: ['/d', '/s', '/c', [command, ...args].map(cmdQuote).join(' ')],
   }
-  return { command, args }
 }
 
-export function run(command, args, cwd, opts = {}) {
+function spawnSpec(spec, cwd, opts) {
   return new Promise((resolve, reject) => {
-    const spec = resolveSpawnSpec(command, args)
     const child = spawn(spec.command, spec.args, { cwd, stdio: 'inherit', shell: false, ...opts })
     child.on('error', reject)
     child.on('exit', code => {
       if ((code ?? 0) === 0) resolve()
-      else reject(new Error(`${command} ${args.join(' ')} failed with exit ${code}`))
+      else reject(new Error(`${spec.command} ${spec.args.join(' ')} failed with exit ${code}`))
     })
   })
+}
+
+/// 直接启动失败是否值得改走命令行解释器。
+///
+/// 只有「进程没起来」才重试：ENOENT（找不到）与 EINVAL（不是可执行文件）。
+/// 这两种情况下进程从未执行，重试不会重复干活。
+/// 反过来，命令跑了但退出码非零属于业务失败，重试只会把真实的错盖掉。
+function shouldRetryThroughCommandShell(error) {
+  if (process.platform !== 'win32') return false
+  return error?.code === 'ENOENT' || error?.code === 'EINVAL'
+}
+
+/// 运行一个外部程序。
+///
+/// 先按「可执行文件」直接启动；跑不起来再交给命令行解释器。
+/// 这样不必在脚本里复制一套系统的名字查找规则——那套规则属于操作系统，
+/// 复制一份迟早会与它不一致——同时也让批处理包装的工具（如本机的 npm、eucli-release）
+/// 与真正的可执行文件走同一条调用路径，不需要按工具名维护名单。
+export async function run(command, args, cwd, opts = {}) {
+  try {
+    await spawnSpec({ command, args }, cwd, opts)
+  } catch (error) {
+    if (!shouldRetryThroughCommandShell(error)) throw error
+    try {
+      await spawnSpec(commandShellSpec(command, args), cwd, opts)
+    } catch (shellError) {
+      // 解释器只会说「不是内部或外部命令」，那不带命令名，排错时不够用。
+      // 把第一次的失败原因附上：它才指明了是哪个名字没找到、为什么不能直接启动。
+      throw new Error(`${shellError.message}（直接启动的失败原因: ${error.code})`)
+    }
+  }
 }
 
 export async function sha256FileHex(filePath) {
