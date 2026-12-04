@@ -41,6 +41,17 @@ export function scriptArgs(argv) {
   return argv.slice(2).filter(arg => arg !== '--')
 }
 
+/// 读取透传型脚本（如 tauri.mjs）收到的参数。
+///
+/// pnpm 与 npm 在这里的语义不同：`npm run x -- a b` 只把 a b 交给脚本，
+/// 而 `pnpm run x -- a b` 会把分隔符本身也一并传进来（argv 变成 ['--', 'a', 'b']）。
+/// 分隔符是「调用者用来分隔命令与参数」的记号，不属于脚本要处理的参数；
+/// 这里只剥离开头的那一个，脚本内部的 `--`（如 tauri 自身的参数分隔）保持原样。
+export function passthroughArgs(argv) {
+  const args = argv.slice(2)
+  return args[0] === '--' ? args.slice(1) : args
+}
+
 function cmdQuote(value) {
   const raw = String(value)
   if (!raw) return '""'
@@ -84,7 +95,7 @@ function shouldRetryThroughCommandShell(error) {
 ///
 /// 先按「可执行文件」直接启动；跑不起来再交给命令行解释器。
 /// 这样不必在脚本里复制一套系统的名字查找规则——那套规则属于操作系统，
-/// 复制一份迟早会与它不一致——同时也让批处理包装的工具（如本机的 npm、eucli-release）
+/// 复制一份迟早会与它不一致——同时也让批处理包装的工具（如本机的 pnpm、eucli-release）
 /// 与真正的可执行文件走同一条调用路径，不需要按工具名维护名单。
 export async function run(command, args, cwd, opts = {}) {
   try {

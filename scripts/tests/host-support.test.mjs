@@ -9,7 +9,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { run } from '../lib/host-support.mjs'
+import { passthroughArgs, run } from '../lib/host-support.mjs'
 
 async function tempDir(name) {
   return fs.mkdtemp(path.join(os.tmpdir(), `host-support-${name}-`))
@@ -83,4 +83,29 @@ test('不存在的工具会报错而不是静默通过', async () => {
   // 报错里必须留下第一次直接启动的原因，才看得出是哪个名字没找到。
   assert.match(error.message, /definitely-not-a-real-tool-xyz/)
   if (isWindows) assert.match(error.message, /ENOENT/, 'Windows 上应附带直接启动的失败原因')
+})
+
+// passthroughArgs 抹平 pnpm 与 npm 的参数传递差异。
+//
+// pnpm run x -- a b 会把分隔符本身传进来，npm 不会；
+// 两种入口必须得到同一份参数，否则切换包管理器就会改变脚本收到的输入。
+test('透传参数忽略 pnpm 保留的分隔符', () => {
+  assert.deepEqual(passthroughArgs(['node', 's', '--', 'dev']), ['dev'])
+})
+
+test('透传参数与 npm 的传递结果一致', () => {
+  assert.deepEqual(passthroughArgs(['node', 's', 'dev', '--fast']), ['dev', '--fast'])
+})
+
+test('透传参数保留脚本内部的参数分隔符', () => {
+  // tauri 自身用 -- 分隔 wrapper 参数与透传参数，剥掉的只能是最外层那一个。
+  assert.deepEqual(
+    passthroughArgs(['node', 's', '--', 'build', '--', '--port', '1']),
+    ['build', '--', '--port', '1'],
+  )
+})
+
+test('透传参数没有分隔符时原样返回', () => {
+  assert.deepEqual(passthroughArgs(['node', 's']), [])
+  assert.deepEqual(passthroughArgs(['node', 's', '--keep-version']), ['--keep-version'])
 })
