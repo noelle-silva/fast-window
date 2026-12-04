@@ -9,6 +9,10 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[cfg(windows)]
 const DEV_TERMINAL_HOLD_SECONDS: u32 = 5;
 
+// DEV_TERMINAL_PACKAGE_MANAGER 是 dev 终端命令使用的包管理器。
+// 显示的命令行与批处理脚本里实际执行的程序都由它派生，避免两处各写一份名字。
+const DEV_TERMINAL_PACKAGE_MANAGER: &str = "pnpm";
+
 pub(crate) struct DevTerminalCommandSpec {
     pub(crate) title: String,
     pub(crate) description: String,
@@ -17,7 +21,7 @@ pub(crate) struct DevTerminalCommandSpec {
 
 impl DevTerminalCommandSpec {
     pub(crate) fn command_preview(&self) -> Vec<String> {
-        let mut command = vec!["npm".to_string(), "run".to_string()];
+        let mut command = vec![DEV_TERMINAL_PACKAGE_MANAGER.to_string(), "run".to_string()];
         command.extend(self.args.clone());
         command
     }
@@ -110,6 +114,9 @@ fn write_dev_terminal_script(spec: &DevTerminalCommandSpec) -> Result<PathBuf, S
 fn dev_terminal_script(spec: &DevTerminalCommandSpec) -> String {
     let command_text = cmd_display_command(spec);
     let command_args = cmd_command_args(spec);
+    // call 需要写全扩展名：cmd 的「当前目录优先」查找规则在批处理里会先命中文档，
+    // 带上 .cmd 明确指向 pnpm 的命令行垫片。
+    let package_manager_cmd = format!("{DEV_TERMINAL_PACKAGE_MANAGER}.cmd");
     format!(
         "@echo off\r\n\
          if \"%~1\"==\"run\" goto run\r\n\
@@ -121,7 +128,7 @@ fn dev_terminal_script(spec: &DevTerminalCommandSpec) -> String {
          echo [fast-window] {}\r\n\
          echo [fast-window] command: {}\r\n\
          echo.\r\n\
-         call npm.cmd {}\r\n\
+         call {} {}\r\n\
          set \"FW_EXIT_CODE=%ERRORLEVEL%\"\r\n\
          echo.\r\n\
          if %FW_EXIT_CODE% EQU 0 (echo [fast-window] command completed.) else (echo [fast-window] command failed with exit code %FW_EXIT_CODE%.)\r\n\
@@ -131,6 +138,7 @@ fn dev_terminal_script(spec: &DevTerminalCommandSpec) -> String {
         spec.title,
         spec.description,
         command_text,
+        package_manager_cmd,
         command_args,
         DEV_TERMINAL_HOLD_SECONDS,
         DEV_TERMINAL_HOLD_SECONDS + 1,
