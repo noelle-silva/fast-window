@@ -44,6 +44,8 @@ pub enum Command {
     ConfigShow,
     /// 写入 CLI 自己的端口配置。
     ConfigSet { port: u16 },
+    /// 打印版本号。
+    Version,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -76,6 +78,12 @@ pub fn parse(args: &[String]) -> Result<Invocation, String> {
                 index += 2;
             }
             "-h" | "--help" => return Err(help_text()),
+            "-V" | "--version" => {
+                return Ok(Invocation {
+                    command: Command::Version,
+                    endpoint,
+                })
+            }
             flag if flag.starts_with('-') && flag != "-" => {
                 return Err(format!("不认识的参数「{flag}」\n\n{}", help_text()))
             }
@@ -97,6 +105,7 @@ fn build_command(positional: &[String]) -> Result<Command, String> {
 
     match head.as_str() {
         "health" | "ping" => expect_no_target(positional, Command::Health),
+        "version" => expect_no_target(positional, Command::Version),
         "apps" | "list" => match positional.len() {
             // `list` 既可作 CLIB 自带的应用清单，也是宿主动作词；
             // 这里统一走 /apps：它本来就返回全部注册应用与运行态。
@@ -216,6 +225,7 @@ pub fn execute(invocation: &Invocation, file_config: &ConfigFile) -> Rendered {
         )),
         // 写盘动作不走 HTTP：改的是 CLI 自己那份配置，与宿主无关。
         Command::ConfigSet { port } => write_port_config(file_config, *port),
+        Command::Version => Rendered::ok(format!("fw-dev {}", env!("CARGO_PKG_VERSION"))),
     }
 }
 
