@@ -5,7 +5,7 @@
 ## 环境要求
 
 - Node.js（建议 18+）
-- npm（随 Node.js 提供，无需单独安装）
+- pnpm 11.22.0（版本已在 `package.json` 的 `packageManager` 字段固定，启用 Corepack 或直接安装同版本即可）
 - Rust stable + Cargo
 - Windows 开发：需要 MSVC 工具链（Visual Studio Build Tools）
 - Tauri v2 相关依赖：由 `@tauri-apps/cli` 驱动（通过脚本调用）
@@ -23,26 +23,26 @@
 安装依赖：
 
 ```bash
-npm install
+pnpm install
 ```
 
 仅前端（浏览器预览）：
 
 ```bash
-npm run dev
+pnpm run dev
 ```
 
 桌面端（Tauri Dev，推荐）：
 
 ```bash
-npm run tauri -- dev
+pnpm run tauri -- dev
 ```
 
 说明：
 
-- `npm run tauri -- build ...` 会构建宿主本体（不再随包预置任何插件）。
+- `pnpm run tauri -- build ...` 会构建宿主本体（不再随包预置任何插件）。
 - Tauri 配置在 `src-tauri/tauri.conf.json`。
-- 当前 `tauri.conf.json` 的 `beforeDevCommand/beforeBuildCommand` 配置为 `npm run dev/build`（依赖环境里的 `npm`）。
+- 当前 `tauri.conf.json` 的 `beforeDevCommand/beforeBuildCommand` 配置为 `pnpm run dev/build`（依赖环境里的 `pnpm`）。
 
 ## 窗口快捷键行为
 
@@ -66,7 +66,7 @@ npm run tauri -- dev
 构建 Windows 安装包（MSI）：
 
 ```bash
-npm run tauri -- build -b msi
+pnpm run tauri -- build -b msi
 ```
 
 ## 构建发布
@@ -74,19 +74,19 @@ npm run tauri -- build -b msi
 仅构建前端产物：
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 本地预览构建产物：
 
 ```bash
-npm run preview
+pnpm run preview
 ```
 
 构建桌面安装包/可执行文件（Tauri Build）：
 
 ```bash
-npm run tauri -- build
+pnpm run tauri -- build
 ```
 
 ## 插件源码（保留参考）
@@ -119,8 +119,8 @@ npm run tauri -- build
 - 只读动作清单：应用根目录 `eucli-run.json`（仅登记只读检查动作）
 - 标准样板与命令说明：`apps/v5-reference-app-go/README.md`
 - 完整本地可注册目录：`<应用根目录>/dist-app/v5-windows/`
-- 本地完整生成：`npm --prefix <应用根目录> run build:app` / `npm --prefix <应用根目录> run build:app:dev`
-- 只替换已存在注册目录里的入口 exe：`npm --prefix <应用根目录> run build:app:exe` / `build:app:exe:dev`
+- 本地完整生成：`pnpm --prefix <应用根目录> run build:app` / `pnpm --prefix <应用根目录> run build:app:dev`
+- 只替换已存在注册目录里的入口 exe：`pnpm --prefix <应用根目录> run build:app:exe` / `build:app:exe:dev`
 - 开发与打包验证：走 `eucli-cf` 隔离分支流水线
 - 统一发布与校验：由外部 `fw-release-protocol` 承担
 
@@ -189,8 +189,8 @@ curl -X POST http://127.0.0.1:47821/actions \
 `fw-dev` 不随宿主出包，单独发布到 `eucli-cli-release`。版本号即发布依据：要发新版本就先改 `FW-dev-cli/Cargo.toml` 的 `version`，脚本不替你决定版本。
 
 ```bash
-npm run fw-dev:release:dry   # 编译、打包、预演发布（不上传、不改索引）
-npm run fw-dev:release       # 真发
+pnpm run fw-dev:release:dry   # 编译、打包、预演发布（不上传、不改索引）
+pnpm run fw-dev:release       # 真发
 ```
 
 脚本只做工程内那部分——读版本、编译、把产物摆成 zip + exe + SHA256SUMS 三个资产；上传与索引维护交给 `eucli-release`，它自己算哈希并保证「资产与索引」一起成立。产物名与索引里的既有条目同构（如 `fw-dev-v0.1.1-win32-x64.zip`）。

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import process from 'node:process'
 import { assertHostTauriBuildAllowed, hostDevProfileEnv } from './lib/host-tauri-build-policy.mjs'
 import { devServerPort } from './lib/launch-config.mjs'
+import { passthroughArgs } from './lib/host-support.mjs'
 import { syncDevLaunchConfig } from './sync-launch-config.mjs'
 
 const HOST_DEV_CONFIG = 'src-tauri/tauri.conf.dev.json'
@@ -45,7 +46,7 @@ function parseHostWrapperArgs(rawArgs) {
 }
 
 async function main() {
-  const rawArgs = process.argv.slice(2)
+  const rawArgs = passthroughArgs(process.argv)
   const { fastDev, args } = parseHostWrapperArgs(rawArgs)
   const isDev = (args[0] || '').trim() === 'dev'
   try {
@@ -56,7 +57,7 @@ async function main() {
     return
   }
 
-  const runTauri = (tauriArgs, opts = {}) => run('npm', ['exec', '--', 'tauri', ...tauriArgs], opts)
+  const runTauri = (tauriArgs, opts = {}) => run('pnpm', ['exec', '--', 'tauri', ...tauriArgs], opts)
 
   if (isDev) {
     await syncDevLaunchConfig()
@@ -65,7 +66,7 @@ async function main() {
     const portConfig = fastDev
       ? JSON.stringify({
         build: {
-          beforeDevCommand: `npm run build && npm exec -- vite preview --port ${port} --strictPort --host 127.0.0.1`,
+          beforeDevCommand: `pnpm run build && pnpm exec -- vite preview --port ${port} --strictPort --host 127.0.0.1`,
           devUrl,
         },
       })

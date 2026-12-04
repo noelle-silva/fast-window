@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "com.fastwindow.languagelearning.dev",
   "build": {
-    "beforeDevCommand": "npm run build:backend && npm run build:resources && npm run dev",
+    "beforeDevCommand": "pnpm run build:backend && pnpm run build:resources && pnpm run dev",
     "devUrl": "http://127.0.0.1:1442",
-    "beforeBuildCommand": "npm run build:ui",
+    "beforeBuildCommand": "pnpm run build:ui",
     "frontendDist": "../dist"
   },
   "app": {

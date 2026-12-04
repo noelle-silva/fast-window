@@ -2,7 +2,7 @@
   "profiles": {
     "release": {
       "build": {
-        "command": "npm",
+        "command": "pnpm",
         "args": [
           "run",
           "tauri",
@@ -29,7 +29,7 @@
     },
     "dev": {
       "build": {
-        "command": "npm",
+        "command": "pnpm",
         "args": [
           "run",
           "build:exe:dev"
