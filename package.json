@@ -2,6 +2,7 @@
   "name": "fast-window",
   "version": "1.9.4",
   "private": true,
+  "packageManager": "pnpm@11.22.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
