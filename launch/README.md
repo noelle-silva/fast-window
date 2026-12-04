@@ -24,8 +24,8 @@
 ## 生效路径
 
 - 宿主启动时只读程序本体旁边的 `launch.local.json`，与从哪个工作目录启动无关。
-- 开发启动（`npm run tauri -- dev` / `npm run tauri:dev:fast`）会自动把 `launch/launch.local.json` 同步到开发产物目录旁边；本地没有这份文件时，会清掉产物目录里残留的旧副本。
-- `npm run dev`（vite 配置）与两种开发启动模式都按 `devServerPort` 对齐端口。
+- 开发启动（`pnpm run tauri -- dev` / `pnpm run tauri:dev:fast`）会自动把 `launch/launch.local.json` 同步到开发产物目录旁边；本地没有这份文件时，会清掉产物目录里残留的旧副本。
+- `pnpm run dev`（vite 配置）与两种开发启动模式都按 `devServerPort` 对齐端口。
 - 正式 MSI 发版包绝不包含这份文件。
 
 ## 多开与 Dev 控制台端口
