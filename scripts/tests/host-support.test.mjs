@@ -75,7 +75,12 @@ test('名字能被直接解析时不必经过解释器', { skip: !isWindows }, a
 })
 
 test('不存在的工具会报错而不是静默通过', async () => {
-  await assert.rejects(() =>
-    run('definitely-not-a-real-tool-xyz', [], process.cwd(), { stdio: 'ignore' })
-  )
+  const error = await run('definitely-not-a-real-tool-xyz', [], process.cwd(), {
+    stdio: 'ignore',
+  }).catch(err => err)
+  assert.ok(error instanceof Error, '找不到工具时必须报错')
+  // 解释器只会说「不是内部或外部命令」，那不带命令名：
+  // 报错里必须留下第一次直接启动的原因，才看得出是哪个名字没找到。
+  assert.match(error.message, /definitely-not-a-real-tool-xyz/)
+  if (isWindows) assert.match(error.message, /ENOENT/, 'Windows 上应附带直接启动的失败原因')
 })

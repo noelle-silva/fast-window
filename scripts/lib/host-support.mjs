@@ -91,7 +91,13 @@ export async function run(command, args, cwd, opts = {}) {
     await spawnSpec({ command, args }, cwd, opts)
   } catch (error) {
     if (!shouldRetryThroughCommandShell(error)) throw error
-    await spawnSpec(commandShellSpec(command, args), cwd, opts)
+    try {
+      await spawnSpec(commandShellSpec(command, args), cwd, opts)
+    } catch (shellError) {
+      // 解释器只会说「不是内部或外部命令」，那不带命令名，排错时不够用。
+      // 把第一次的失败原因附上：它才指明了是哪个名字没找到、为什么不能直接启动。
+      throw new Error(`${shellError.message}（直接启动的失败原因: ${error.code})`)
+    }
   }
 }
 
