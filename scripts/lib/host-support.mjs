@@ -48,11 +48,34 @@ function cmdQuote(value) {
   return `"${raw.replaceAll('%', '%%').replace(/["^]/g, match => `^${match}`)}"`
 }
 
+/// 需要经 cmd.exe 才能执行的外部入口。
+///
+/// 本机把一批工具装成 `*.cmd` 垫片（如 `npm.cmd`、`eucli-release.cmd`），
+/// 这类文件是批处理而非可执行文件，Node 的 spawn 在 shell:false 下无法直接跑。
+/// 判断依据只能是「这个名字是不是垫片」，不能是「碰巧某个工具名字等于 npm」——
+/// 每遇到一个新工具就改一次这里，迟早会漏。
+function needsCommandShell(command) {
+  if (process.platform !== 'win32') return false
+  if (/\.(cmd|bat)$/i.test(command)) return true
+  // 不带扩展名时，按 Windows 的解析顺序找一遍垫片：
+  // `.exe` 能由 spawn 直接跑，`cmd`/`bat` 不行。
+  const pathEntries = (process.env.PATH || '').split(path.delimiter).filter(Boolean)
+  const exts = (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)
+  for (const dir of pathEntries) {
+    for (const ext of exts) {
+      const candidate = path.join(dir, `${command}${ext}`)
+      if (!fssync.existsSync(candidate)) continue
+      return /\.(cmd|bat)$/i.test(ext)
+    }
+  }
+  return false
+}
+
 function resolveSpawnSpec(command, args) {
-  if (process.platform === 'win32' && command === 'npm') {
+  if (needsCommandShell(command)) {
     return {
       command: process.env.ComSpec || 'cmd.exe',
-      args: ['/d', '/s', '/c', ['npm.cmd', ...args].map(cmdQuote).join(' ')],
+      args: ['/d', '/s', '/c', [command, ...args].map(cmdQuote).join(' ')],
     }
   }
   return { command, args }
