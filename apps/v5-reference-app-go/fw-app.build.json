@@ -4,9 +4,7 @@
       "build": {
         "command": "pnpm",
         "args": [
-          "run",
           "tauri",
-          "--",
           "build",
           "--no-bundle"
         ]
@@ -18,7 +16,7 @@
           "to": "v5-reference-app-go.exe"
         },
         {
-          "from": "src-tauri/target/release/v5-reference-app-go-backend.exe",
+          "from": "src-tauri/binaries/v5-reference-app-go-backend-x86_64-pc-windows-msvc.exe",
           "to": "v5-reference-app-go-backend.exe"
         },
         {
@@ -42,7 +40,7 @@
           "to": "v5-reference-app-go.exe"
         },
         {
-          "from": "src-tauri/target/debug/v5-reference-app-go-backend.exe",
+          "from": "src-tauri/binaries/v5-reference-app-go-backend-x86_64-pc-windows-msvc.exe",
           "to": "v5-reference-app-go-backend.exe"
         },
         {
