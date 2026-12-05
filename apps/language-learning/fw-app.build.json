@@ -4,9 +4,7 @@
       "build": {
         "command": "pnpm",
         "args": [
-          "run",
           "tauri",
-          "--",
           "build",
           "--no-bundle"
         ]
@@ -18,7 +16,7 @@
           "to": "language-learning.exe"
         },
         {
-          "from": "src-tauri/target/release/language-learning-backend.exe",
+          "from": "src-tauri/binaries/language-learning-backend-x86_64-pc-windows-msvc.exe",
           "to": "language-learning-backend.exe"
         },
         {
@@ -42,7 +40,7 @@
           "to": "language-learning.exe"
         },
         {
-          "from": "src-tauri/target/debug/language-learning-backend.exe",
+          "from": "src-tauri/binaries/language-learning-backend-x86_64-pc-windows-msvc.exe",
           "to": "language-learning-backend.exe"
         },
         {
