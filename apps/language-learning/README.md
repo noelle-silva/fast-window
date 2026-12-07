@@ -1,3 +1,5 @@
+> 归属：[Fast Window 总入口](../../README.md)
+
 # language-learning
 
 语言学习的 Fast Window v5 App（Go sidecar 架构）。当前为应用骨架：运行壳、后台通路与设置页占位已就绪，业务能力待设计后接入。

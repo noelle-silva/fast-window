@@ -1,3 +1,5 @@
+> 归属：[Fast Window 总入口](../README.md) · [架构与专题文档](README.md)
+
 # Tauri Proxy Gateway（安检门 + 转发网关）设计文档
 
 更新时间：2026-03-26

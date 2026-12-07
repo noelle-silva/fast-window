@@ -1,3 +1,5 @@
+> 归属：[Fast Window 总入口](../../README.md)
+
 # v5-reference-app-go
 
 Go sidecar 版本的 Fast Window v5 App 模范实现。
