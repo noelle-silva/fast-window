@@ -8,8 +8,6 @@
 |---|---|---|
 | [docs/README.md](docs/README.md) | 架构与专题文档总入口（侧车与双模架构、能力联动体系、旧版插件与代理网关） | 理解平台整体设计、接入 v5 App 或修改能力/插件边界时 |
 | [launch/README.md](launch/README.md) | 多实例与 CF 分支隔离启动配置（`launch.local.json`） | 配置多开端口、隔离数据目录或对接 Dev 控制台时 |
-| [apps/v5-reference-app-go/README.md](apps/v5-reference-app-go/README.md) | Go sidecar 版 v5 App 标准可运行样板 | 创建新 v5 应用或核对标准壳与侧车约定时 |
-| [apps/language-learning/README.md](apps/language-learning/README.md) | 随仓示例应用（语言学习 v5 App 骨架） | 查阅随仓语言学习应用骨架结构时 |
 
 ## 环境要求
 
@@ -126,7 +124,7 @@ pnpm run tauri -- build
 
 - 应用声明：应用根目录 `fw-app.json`（身份、展示与运行声明）+ `fw-app.build.json`（构建规则）
 - 只读动作清单：应用根目录 `eucli-run.json`（仅登记只读检查动作）
-- 标准样板与命令说明：[apps/v5-reference-app-go/README.md](apps/v5-reference-app-go/README.md)
+- 标准样板与命令说明：见独立模板仓库 [v5-reference-app-go](https://github.com/noelle-silva/v5-reference-app-go)
 - 完整本地可注册目录：`<应用根目录>/dist-app/v5-windows/`
 - 本地完整生成：`pnpm --prefix <应用根目录> run build:app` / `pnpm --prefix <应用根目录> run build:app:dev`
 - 只替换已存在注册目录里的入口 exe：`pnpm --prefix <应用根目录> run build:app:exe` / `build:app:exe:dev`
