@@ -1,4 +1,7 @@
+use std::fmt;
+use std::net::TcpStream;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
@@ -8,8 +11,110 @@ use crate::app_lifecycle::{
         ensure_app_control_endpoint, running_app_control_endpoint, AppLaunchOptions,
         AppLifecycleManager,
     },
-    send_control_json, AppControlEndpoint, RegisteredAppLaunchConfig,
+    send_control_json, send_control_json_with_options, AppControlEndpoint, ControlChannelError,
+    ControlRequestOptions, RegisteredAppLaunchConfig,
 };
+
+/// 选项查询的默认读取上限；上游透传 `X-FW-Timeout-Ms` 时以透传预算为准。
+const CAPABILITY_OPTIONS_READ_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// 上游透传的执行预算：记录入口时刻，端点解析/启动消耗后把剩余预算交给下游。
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CapabilityTimeoutBudget {
+    timeout_ms: u64,
+    started: Instant,
+}
+
+impl CapabilityTimeoutBudget {
+    pub(crate) fn start(timeout_ms: u64) -> Self {
+        Self {
+            timeout_ms,
+            started: Instant::now(),
+        }
+    }
+
+    fn remaining_ms(&self) -> u64 {
+        let elapsed = self.started.elapsed().as_millis().min(u64::MAX as u128) as u64;
+        self.timeout_ms.saturating_sub(elapsed)
+    }
+}
+
+/// 能力执行请求的可选控制参数：上游预算与断连探测器。
+#[derive(Default)]
+pub(crate) struct AppCapabilityExecutionOptions {
+    pub(crate) timeout_budget: Option<CapabilityTimeoutBudget>,
+    pub(crate) cancel_watcher: Option<TcpStream>,
+}
+
+/// 能力调用链路的结构化错误：超时映射 HTTP 504，取消则安静结束连接。
+#[derive(Debug)]
+pub(crate) enum AppCapabilityError {
+    Message(String),
+    Timeout { message: String },
+    Cancelled,
+}
+
+impl fmt::Display for AppCapabilityError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Message(message) | Self::Timeout { message } => formatter.write_str(message),
+            Self::Cancelled => formatter.write_str("调用方已断开连接，能力调用被取消"),
+        }
+    }
+}
+
+impl From<String> for AppCapabilityError {
+    fn from(message: String) -> Self {
+        Self::Message(message)
+    }
+}
+
+impl From<ControlChannelError> for AppCapabilityError {
+    fn from(error: ControlChannelError) -> Self {
+        match error {
+            ControlChannelError::Timeout { stage, waited_ms } => Self::Timeout {
+                message: format!(
+                    "能力调用在{}阶段超时（已等待 {waited_ms} ms）",
+                    stage.label()
+                ),
+            },
+            ControlChannelError::DownstreamTimeout { message } => Self::Timeout { message },
+            ControlChannelError::Cancelled => Self::Cancelled,
+            other => Self::Message(other.to_string()),
+        }
+    }
+}
+
+/// 把执行选项折算为控制通道转发选项；预算耗尽时立即以 504 语义失败。
+pub(crate) fn build_control_request_options(
+    execution: AppCapabilityExecutionOptions,
+    default_read_timeout: Option<Duration>,
+) -> Result<ControlRequestOptions, AppCapabilityError> {
+    let AppCapabilityExecutionOptions {
+        timeout_budget,
+        cancel_watcher,
+    } = execution;
+    let timeout_ms = match timeout_budget {
+        Some(budget) => {
+            let remaining_ms = budget.remaining_ms();
+            if remaining_ms == 0 {
+                return Err(AppCapabilityError::Timeout {
+                    message: format!(
+                        "能力调用在连接目标应用阶段已超过超时预算（{} ms）",
+                        budget.timeout_ms
+                    ),
+                });
+            }
+            Some(remaining_ms)
+        }
+        None => None,
+    };
+    Ok(ControlRequestOptions {
+        timeout_ms,
+        default_read_timeout,
+        cancel_watcher,
+    })
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -137,20 +242,39 @@ fn validate_runtime_identifier(value: &str, label: &str) -> Result<String, Strin
     Ok(id)
 }
 
-async fn send_app_capability_request(
+/// 能力转发的完整参数：目标应用解析信息、请求体与读取策略。
+struct AppCapabilityForwardRequest<'a> {
     app_handle: AppHandle,
     state: Arc<AppLifecycleManager>,
-    app: &RegisteredAppLaunchConfig,
+    app: &'a RegisteredAppLaunchConfig,
     launch_options: AppLaunchOptions,
     launch_policy: AppCapabilityLaunchPolicy,
     body: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    execution: AppCapabilityExecutionOptions,
+    default_read_timeout: Option<Duration>,
+}
+
+async fn send_app_capability_request(
+    request: AppCapabilityForwardRequest<'_>,
+) -> Result<serde_json::Value, AppCapabilityError> {
+    let AppCapabilityForwardRequest {
+        app_handle,
+        state,
+        app,
+        launch_options,
+        launch_policy,
+        body,
+        execution,
+        default_read_timeout,
+    } = request;
     let endpoint =
         resolve_app_capability_endpoint(app_handle, state, app, launch_options, launch_policy)
             .await?;
-    tokio::task::spawn_blocking(move || send_control_json(endpoint, body))
+    let options = build_control_request_options(execution, default_read_timeout)?;
+    tokio::task::spawn_blocking(move || send_control_json_with_options(endpoint, body, options))
         .await
-        .map_err(|e| format!("应用能力调度任务失败: {e}"))?
+        .map_err(|error| AppCapabilityError::Message(format!("应用能力调度任务失败: {error}")))?
+        .map_err(AppCapabilityError::from)
 }
 
 async fn resolve_app_capability_endpoint(
@@ -357,29 +481,49 @@ pub(crate) async fn app_capability_invoke(
     state: tauri::State<'_, Arc<AppLifecycleManager>>,
     request: AppCapabilityInvokeRequest,
 ) -> Result<AppCapabilityInvokeResponse, String> {
-    app_capability_invoke_inner(app_handle, state.inner().clone(), request).await
+    app_capability_invoke_inner(app_handle, state.inner().clone(), request)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 pub(crate) async fn app_capability_invoke_inner(
     app_handle: AppHandle,
     state: Arc<AppLifecycleManager>,
     request: AppCapabilityInvokeRequest,
-) -> Result<AppCapabilityInvokeResponse, String> {
-    let app_id = validate_runtime_identifier(&request.app.id, "appId")?;
-    let capability_id = validate_runtime_identifier(&request.capability_id, "capabilityId")?;
-    let response = send_app_capability_request(
+) -> Result<AppCapabilityInvokeResponse, AppCapabilityError> {
+    app_capability_invoke_inner_with_options(
         app_handle,
         state,
-        &request.app,
-        request.launch_options,
-        AppCapabilityLaunchPolicy::AllowLaunch,
-        serde_json::json!({
+        request,
+        AppCapabilityExecutionOptions::default(),
+    )
+    .await
+}
+
+/// 带执行选项的能力调用入口：HTTP 服务据此透传预算与断连探测；Tauri 命令走默认无短上限策略。
+pub(crate) async fn app_capability_invoke_inner_with_options(
+    app_handle: AppHandle,
+    state: Arc<AppLifecycleManager>,
+    request: AppCapabilityInvokeRequest,
+    execution: AppCapabilityExecutionOptions,
+) -> Result<AppCapabilityInvokeResponse, AppCapabilityError> {
+    let app_id = validate_runtime_identifier(&request.app.id, "appId")?;
+    let capability_id = validate_runtime_identifier(&request.capability_id, "capabilityId")?;
+    let response = send_app_capability_request(AppCapabilityForwardRequest {
+        app_handle,
+        state,
+        app: &request.app,
+        launch_options: request.launch_options,
+        launch_policy: AppCapabilityLaunchPolicy::AllowLaunch,
+        body: serde_json::json!({
             "action": "invokeCapability",
             "capabilityId": capability_id,
             "input": request.input,
             "config": request.config,
         }),
-    )
+        execution,
+        default_read_timeout: None,
+    })
     .await?;
 
     let text = capability_response_text(&response)?;
@@ -416,30 +560,49 @@ pub(crate) async fn app_capability_query_options(
     state: tauri::State<'_, Arc<AppLifecycleManager>>,
     request: AppCapabilityOptionsRequest,
 ) -> Result<AppCapabilityOptionsResponse, String> {
-    app_capability_query_options_inner(app_handle, state.inner().clone(), request).await
+    app_capability_query_options_inner(app_handle, state.inner().clone(), request)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 pub(crate) async fn app_capability_query_options_inner(
     app_handle: AppHandle,
     state: Arc<AppLifecycleManager>,
     request: AppCapabilityOptionsRequest,
-) -> Result<AppCapabilityOptionsResponse, String> {
+) -> Result<AppCapabilityOptionsResponse, AppCapabilityError> {
+    app_capability_query_options_inner_with_options(
+        app_handle,
+        state,
+        request,
+        AppCapabilityExecutionOptions::default(),
+    )
+    .await
+}
+
+pub(crate) async fn app_capability_query_options_inner_with_options(
+    app_handle: AppHandle,
+    state: Arc<AppLifecycleManager>,
+    request: AppCapabilityOptionsRequest,
+    execution: AppCapabilityExecutionOptions,
+) -> Result<AppCapabilityOptionsResponse, AppCapabilityError> {
     let app_id = validate_runtime_identifier(&request.app.id, "appId")?;
     let capability_id = validate_runtime_identifier(&request.capability_id, "capabilityId")?;
     let option_source = validate_runtime_identifier(&request.option_source, "optionSource")?;
-    let response = send_app_capability_request(
+    let response = send_app_capability_request(AppCapabilityForwardRequest {
         app_handle,
         state,
-        &request.app,
-        AppLaunchOptions::default(),
-        request.launch_policy,
-        serde_json::json!({
+        app: &request.app,
+        launch_options: AppLaunchOptions::default(),
+        launch_policy: request.launch_policy,
+        body: serde_json::json!({
             "action": "queryCapabilityOptions",
             "capabilityId": capability_id,
             "optionSource": option_source,
             "config": request.config,
         }),
-    )
+        execution,
+        default_read_timeout: Some(CAPABILITY_OPTIONS_READ_TIMEOUT),
+    })
     .await?;
     let options = capability_options(&response)?;
 

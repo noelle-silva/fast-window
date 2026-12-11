@@ -3,9 +3,10 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 use tauri::AppHandle;
 
-use super::CapabilityHttpResponse;
+use super::{CapabilityHttpResponse, CapabilityRequestContext, CapabilityRequestHandler};
 use crate::app_capabilities::{
-    app_capability_invoke_inner, app_capability_query_options_inner, describe_app_capabilities,
+    app_capability_invoke_inner_with_options, app_capability_query_options_inner_with_options,
+    describe_app_capabilities, AppCapabilityError, AppCapabilityExecutionOptions,
     AppCapabilityInvokeRequest, AppCapabilityLaunchPolicy, AppCapabilityOptionsRequest,
 };
 use crate::app_lifecycle::manager::{
@@ -20,22 +21,6 @@ pub(super) struct CapabilityService {
 impl CapabilityService {
     pub(super) fn new(app: AppHandle, lifecycle: Arc<AppLifecycleManager>) -> Self {
         Self { app, lifecycle }
-    }
-
-    pub(super) fn handle_request(
-        &self,
-        method: &str,
-        path: &str,
-        body: &[u8],
-    ) -> CapabilityHttpResponse {
-        let route = path.split('?').next().unwrap_or_default();
-        match (method, route) {
-            ("GET", "/capabilities") => self.handle_capabilities(path),
-            ("POST", "/capability/invoke") => self.handle_capability_invoke(body),
-            ("POST", "/capability/query-options") => self.handle_capability_query_options(body),
-            ("GET" | "POST", _) => CapabilityHttpResponse::error(404, "能力HTTP入口不存在"),
-            _ => CapabilityHttpResponse::error(405, "能力HTTP入口不支持该请求方法"),
-        }
     }
 
     fn handle_capabilities(&self, path: &str) -> CapabilityHttpResponse {
@@ -56,46 +41,97 @@ impl CapabilityService {
         }
     }
 
-    fn handle_capability_invoke(&self, body: &[u8]) -> CapabilityHttpResponse {
+    fn handle_capability_invoke(
+        &self,
+        body: &[u8],
+        context: CapabilityRequestContext,
+    ) -> Option<CapabilityHttpResponse> {
         let request = match serde_json::from_slice::<AppCapabilityInvokeRequest>(body) {
             Ok(request) => request,
             Err(error) => {
-                return CapabilityHttpResponse::error(
+                return Some(CapabilityHttpResponse::error(
                     400,
                     format!("能力调用请求解析失败: {error}"),
-                );
+                ));
             }
         };
 
-        match tauri::async_runtime::block_on(app_capability_invoke_inner(
+        match tauri::async_runtime::block_on(app_capability_invoke_inner_with_options(
             self.app.clone(),
             self.lifecycle.clone(),
             request,
+            execution_options(context),
         )) {
-            Ok(response) => CapabilityHttpResponse::serialized(200, response),
-            Err(error) => CapabilityHttpResponse::error(400, error),
+            Ok(response) => Some(CapabilityHttpResponse::serialized(200, response)),
+            Err(error) => capability_error_response(error),
         }
     }
 
-    fn handle_capability_query_options(&self, body: &[u8]) -> CapabilityHttpResponse {
+    fn handle_capability_query_options(
+        &self,
+        body: &[u8],
+        context: CapabilityRequestContext,
+    ) -> Option<CapabilityHttpResponse> {
         let request = match serde_json::from_slice::<AppCapabilityOptionsRequest>(body) {
             Ok(request) => request,
             Err(error) => {
-                return CapabilityHttpResponse::error(
+                return Some(CapabilityHttpResponse::error(
                     400,
                     format!("选项查询请求解析失败: {error}"),
-                );
+                ));
             }
         };
 
-        match tauri::async_runtime::block_on(app_capability_query_options_inner(
+        match tauri::async_runtime::block_on(app_capability_query_options_inner_with_options(
             self.app.clone(),
             self.lifecycle.clone(),
             request,
+            execution_options(context),
         )) {
-            Ok(response) => CapabilityHttpResponse::serialized(200, response),
-            Err(error) => CapabilityHttpResponse::error(400, error),
+            Ok(response) => Some(CapabilityHttpResponse::serialized(200, response)),
+            Err(error) => capability_error_response(error),
         }
+    }
+}
+
+impl CapabilityRequestHandler for CapabilityService {
+    fn handle_request(
+        &self,
+        method: &str,
+        path: &str,
+        body: &[u8],
+        context: CapabilityRequestContext,
+    ) -> Option<CapabilityHttpResponse> {
+        let route = path.split('?').next().unwrap_or_default();
+        match (method, route) {
+            ("GET", "/capabilities") => Some(self.handle_capabilities(path)),
+            ("POST", "/capability/invoke") => self.handle_capability_invoke(body, context),
+            ("POST", "/capability/query-options") => {
+                self.handle_capability_query_options(body, context)
+            }
+            ("GET" | "POST", _) => Some(CapabilityHttpResponse::error(404, "能力HTTP入口不存在")),
+            _ => Some(CapabilityHttpResponse::error(405, "能力HTTP入口不支持该请求方法")),
+        }
+    }
+}
+
+fn execution_options(context: CapabilityRequestContext) -> AppCapabilityExecutionOptions {
+    AppCapabilityExecutionOptions {
+        timeout_budget: context.timeout_budget,
+        cancel_watcher: context.cancel_watcher,
+    }
+}
+
+/// 业务错误到 HTTP 语义的唯一映射点：超时 504、取消安静结束、其余业务失败 400。
+pub(super) fn capability_error_response(
+    error: AppCapabilityError,
+) -> Option<CapabilityHttpResponse> {
+    match error {
+        AppCapabilityError::Cancelled => None,
+        AppCapabilityError::Timeout { message } => {
+            Some(CapabilityHttpResponse::error(504, message))
+        }
+        AppCapabilityError::Message(message) => Some(CapabilityHttpResponse::error(400, message)),
     }
 }
 
@@ -258,5 +294,39 @@ fn copy_app_field(target: &mut Map<String, Value>, source: &Value, key: &str) {
 fn copy_command_field(target: &mut Map<String, Value>, source: &Value, key: &str) {
     if let Some(value) = source.get(key) {
         target.insert(key.to_string(), value.clone());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_timeout_error_to_504() {
+        let response = capability_error_response(AppCapabilityError::Timeout {
+            message: "能力调用在等待目标应用响应阶段超时（已等待 300 ms）".to_string(),
+        })
+        .expect("超时应有 HTTP 响应");
+
+        assert_eq!(response.status, 504);
+        assert!(response.body["error"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("超时"));
+    }
+
+    #[test]
+    fn maps_cancelled_error_to_no_response() {
+        assert!(capability_error_response(AppCapabilityError::Cancelled).is_none());
+    }
+
+    #[test]
+    fn maps_business_error_to_400() {
+        let response = capability_error_response(AppCapabilityError::Message(
+            "能力调用请求解析失败".to_string(),
+        ))
+        .expect("业务错误应有 HTTP 响应");
+
+        assert_eq!(response.status, 400);
     }
 }

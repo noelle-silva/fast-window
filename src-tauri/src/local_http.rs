@@ -122,9 +122,12 @@ fn status_reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
         400 => "Bad Request",
+        401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        499 => "Client Closed Request",
+        504 => "Gateway Timeout",
         _ => "Internal Server Error",
     }
 }
