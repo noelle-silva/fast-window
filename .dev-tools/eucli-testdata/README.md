@@ -29,7 +29,7 @@ node .dev-tools/eucli-testdata/cli.mjs generate --out <目录> [选项]
   .eucli-testdata.json                 # 生成器标记（--reset 的准入凭据）
   data/
     __app/
-      app.json                         # 宿主配置：焦点模式、快捷键、窗口边界、WebView、Dev 端口
+      app.json                         # 宿主配置：焦点模式、快捷键、窗口几何、WebView、Dev 端口
       storage/
         registeredApps.json            # 真实宿主读取的应用登记表
         wallpaper.json                 # host-preferences 写入的壁纸偏好
@@ -48,7 +48,7 @@ node .dev-tools/eucli-testdata/cli.mjs generate --out <目录> [选项]
 | 主题 | 内容 |
 | --- | --- |
 | `registered-apps` | 6 个高质量固化应用：`desktop-app` / `service-app` 各半，中文与 Emoji 名称、合法命令声明、占位 exe 与登记记录 |
-| `host-preferences` | 焦点模式 `normal`、快捷键、窗口边界、WebView 视频设置、`devConsolePort`、壁纸配置与 PNG 占位图 |
+| `host-preferences` | 焦点模式 `normal`、快捷键、窗口几何、WebView 视频设置、`devConsolePort`、壁纸配置与 PNG 占位图 |
 | `bulk-random` | 由种子与批次确定的 N 个合成 v5 应用；id 内嵌批次号（`bulk-b<批次>-<序号>`） |
 | `corrupt-config` | 损坏 JSON `app.json`、混入非对象与错误字段类型的登记表、超范围窗口坐标的登记记录 |
 | `corrupt-packages` | 缺 `fw-app.json`、非法 `type`、身份不匹配（注册未声明的 exe）、含 `../` 成员的 STORE zip |

@@ -2,7 +2,7 @@
  * host-preferences：固化宿主现役偏好的合法取值。
  *
  * 只写宿主持久化层真正会读取的字段：
- * - app.json：焦点模式、快捷键、窗口边界、WebView 视频设置、Dev 控制台端口；
+ * - app.json：焦点模式、快捷键、窗口几何、WebView 视频设置、Dev 控制台端口；
  * - storage/wallpaper.json：壁纸外观与视图参数，并附一张合法 PNG 占位图。
  */
 import { jsonText } from '../tree.mjs'

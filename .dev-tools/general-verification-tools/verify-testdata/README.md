@@ -30,7 +30,7 @@ node .dev-tools/general-verification-tools/verify-testdata/run.mjs --skip-build
    - 陌生目录 `--reset` 被拒且内容不变；
    - 源码树内部、仓库根祖先、磁盘根、用户目录、AppData 等非法路径全部退出码 2。
 2. **实机装载 `showcase`**
-   - 向租约 `dataDir` 以 `--append` 注入 `showcase`（宿主启动时已写入 `data/__app/app.json` 的窗口边界，追加只补缺、不覆盖）；
+   - 向租约 `dataDir` 以 `--append` 注入 `showcase`（宿主启动时已写入 `data/__app/app.json` 的窗口几何，追加只补缺、不覆盖）；
    - 真实 `fw-dev --port <devConsolePort> apps` 的注册数量、全部 id 与中文/Emoji 名称逐条命中；
    - WebView2 CDP 重载页面后，界面正文逐条出现固化应用名称；
    - 0 个 `console.error`、0 个未捕获 `pageerror`；宿主进程树 Win32 顶层可见窗口数为 0（窗口探针排除 tao 内部事件窗口与系统输入指示器浮层）。

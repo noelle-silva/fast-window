@@ -24,7 +24,7 @@ export const TOPICS = [
   {
     id: 'host-preferences',
     title: '固化宿主偏好',
-    description: '写入焦点模式、快捷键、窗口边界、WebView 视频设置、壁纸与 Dev 控制台端口等现役字段。',
+    description: '写入焦点模式、快捷键、窗口几何、WebView 视频设置、壁纸与 Dev 控制台端口等现役字段。',
   },
   {
     id: 'bulk-random',
