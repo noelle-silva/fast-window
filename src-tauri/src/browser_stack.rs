@@ -93,7 +93,7 @@ pub(crate) fn browser_stack_restore_or_center(app: &tauri::AppHandle) {
     };
 
     let state = app.state::<BrowserWindowState>();
-    let saved = state.last_position.lock().ok().and_then(|g| g.clone());
+    let saved = state.last_position.lock().ok().and_then(|g| *g);
 
     if let Some(pos) = saved {
         let _ = bar.set_position(pos);
@@ -309,7 +309,7 @@ pub(crate) fn browser_stack_apply_fullscreen(
     }
 
     // disable
-    let restore = state.restore_bounds.lock().ok().and_then(|g| g.clone());
+    let restore = state.restore_bounds.lock().ok().and_then(|g| *g);
     let (pos, total) = if let Some(v) = restore {
         v
     } else {
@@ -317,7 +317,7 @@ pub(crate) fn browser_stack_apply_fullscreen(
             .last_position
             .lock()
             .ok()
-            .and_then(|g| g.clone())
+            .and_then(|g| *g)
             .unwrap_or(tauri::PhysicalPosition::new(0, 0));
         (
             pos,

@@ -84,10 +84,10 @@ fn manifest_local_icon_path(icon: &str) -> Result<Option<PathBuf>, String> {
         return Ok(None);
     }
 
-    let rel = if raw.starts_with("svg:") {
-        raw["svg:".len()..].trim()
-    } else if raw.starts_with("file:") {
-        raw["file:".len()..].trim()
+    let rel = if let Some(rest) = raw.strip_prefix("svg:") {
+        rest.trim()
+    } else if let Some(rest) = raw.strip_prefix("file:") {
+        rest.trim()
     } else if raw.contains(':') {
         return Ok(None);
     } else {
@@ -276,8 +276,7 @@ fn validate_store_manifest(
     validate_manifest_ui_type(manifest, true)?;
 
     let requires = parse_manifest_requires(manifest, true, label)?;
-    if expected_requires.is_some() {
-        let expected_requires = expected_requires.expect("checked is_some");
+    if let Some(expected_requires) = expected_requires {
         validate_manifest_requires_match(&requires, expected_requires, label)?;
     }
 

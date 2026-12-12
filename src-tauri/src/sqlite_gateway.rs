@@ -328,7 +328,7 @@ pub(crate) fn plugin_sqlite_query(
         return Err("sql 过大".to_string());
     }
 
-    let max_rows = req.max_rows.unwrap_or(200).max(1).min(2000) as usize;
+    let max_rows = req.max_rows.unwrap_or(200).clamp(1, 2000) as usize;
 
     let db_path = resolve_db_path(&app, &plugin_id, &req.db_name)?;
     let conn = manager.get_or_open(

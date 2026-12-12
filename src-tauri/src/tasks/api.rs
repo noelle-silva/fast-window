@@ -107,7 +107,7 @@ pub(crate) fn task_list(
         .filter(|rec| rec.plugin_id == plugin_id)
         .map(|rec| rec.summary())
         .collect();
-    list.sort_by(|a, b| b.updated_at_ms.cmp(&a.updated_at_ms));
+    list.sort_by_key(|task| std::cmp::Reverse(task.updated_at_ms));
     if list.len() > max {
         list.truncate(max);
     }

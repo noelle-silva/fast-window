@@ -155,42 +155,6 @@ fn migrate_app_config(app: &tauri::AppHandle) -> Result<bool, String> {
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn merge_missing_keys_preserves_existing_values() {
-        let mut target = Map::new();
-        target.insert(
-            "wakeShortcut".to_string(),
-            Value::String("control+alt+Space".to_string()),
-        );
-
-        let mut legacy = Map::new();
-        legacy.insert(
-            "wakeShortcut".to_string(),
-            Value::String("control+shift+K".to_string()),
-        );
-        legacy.insert(
-            "mainWindowModeShortcut".to_string(),
-            Value::String("control+alt+M".to_string()),
-        );
-
-        let (merged, changed) = merge_missing_keys(target, legacy);
-
-        assert!(changed);
-        assert_eq!(
-            merged.get("wakeShortcut"),
-            Some(&Value::String("control+alt+Space".to_string()))
-        );
-        assert_eq!(
-            merged.get("mainWindowModeShortcut"),
-            Some(&Value::String("control+alt+M".to_string()))
-        );
-    }
-}
-
 fn migrate_wallpaper_config_paths(app: &tauri::AppHandle) -> Result<bool, String> {
     let vp = crate::storage_value_path(app, APP_ID, WALLPAPER_SETTINGS_KEY)?;
     if !vp.is_file() {
@@ -275,4 +239,40 @@ pub fn run(app: &tauri::AppHandle) -> Result<bool, String> {
     }
 
     Ok(changed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merge_missing_keys_preserves_existing_values() {
+        let mut target = Map::new();
+        target.insert(
+            "wakeShortcut".to_string(),
+            Value::String("control+alt+Space".to_string()),
+        );
+
+        let mut legacy = Map::new();
+        legacy.insert(
+            "wakeShortcut".to_string(),
+            Value::String("control+shift+K".to_string()),
+        );
+        legacy.insert(
+            "mainWindowModeShortcut".to_string(),
+            Value::String("control+alt+M".to_string()),
+        );
+
+        let (merged, changed) = merge_missing_keys(target, legacy);
+
+        assert!(changed);
+        assert_eq!(
+            merged.get("wakeShortcut"),
+            Some(&Value::String("control+alt+Space".to_string()))
+        );
+        assert_eq!(
+            merged.get("mainWindowModeShortcut"),
+            Some(&Value::String("control+alt+M".to_string()))
+        );
+    }
 }

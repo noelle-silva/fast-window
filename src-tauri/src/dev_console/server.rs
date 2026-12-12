@@ -266,7 +266,7 @@ fn apps_body(app: &AppHandle, lifecycle: &Arc<AppLifecycleManager>) -> (u16, Val
                 "id": entry.id,
                 "name": entry.name,
                 "running": status.as_ref().map(|value| value.running).unwrap_or(false),
-                "phase": status.as_ref().and_then(|value| value.phase.clone()),
+                "phase": status.as_ref().and_then(|value| value.phase),
                 "pid": status.as_ref().and_then(|value| value.pid),
             })
         })

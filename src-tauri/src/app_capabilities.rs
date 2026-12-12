@@ -52,17 +52,12 @@ pub(crate) struct AppHostShortcutListRequest {
     launch_policy: AppCapabilityLaunchPolicy,
 }
 
-#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum AppCapabilityLaunchPolicy {
+    #[default]
     RunningOnly,
     AllowLaunch,
-}
-
-impl Default for AppCapabilityLaunchPolicy {
-    fn default() -> Self {
-        Self::RunningOnly
-    }
 }
 
 #[derive(Serialize)]

@@ -94,7 +94,7 @@ fn trim_plugin_watches(
     if list.len() <= MAX_WATCHES_PER_PLUGIN {
         return Vec::new();
     }
-    list.sort_by(|a, b| b.1.cmp(&a.1)); // newest first
+    list.sort_by_key(|entry| std::cmp::Reverse(entry.1)); // newest first
     let mut removed: Vec<String> = Vec::new();
     for (id, _) in list.into_iter().skip(MAX_WATCHES_PER_PLUGIN) {
         map.remove(&id);

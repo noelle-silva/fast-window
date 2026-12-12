@@ -271,13 +271,11 @@ fn validate_downloaded_msi_path(app: &AppHandle, path: &Path) -> Result<(), Stri
     if !canonical_file.starts_with(&canonical_dir) {
         return Err("安装包必须来自宿主更新目录".to_string());
     }
-    if canonical_file
+    let is_msi = canonical_file
         .extension()
         .and_then(|s| s.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase()
-        != "msi"
-    {
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("msi"));
+    if !is_msi {
         return Err("安装包必须是 .msi 文件".to_string());
     }
     Ok(())

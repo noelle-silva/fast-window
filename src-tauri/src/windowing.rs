@@ -6,21 +6,16 @@ use serde::{Deserialize, Serialize};
 use tauri::Manager;
 use tauri_plugin_global_shortcut::Shortcut;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum MainWindowFocusMode {
     /// 失焦自动隐藏（原交互）
+    #[default]
     AutoHide,
     /// 像普通窗口一样：失焦不隐藏（仅被其它窗口覆盖）
     Normal,
     /// 失焦不隐藏 + 一直置顶
     AlwaysOnTop,
-}
-
-impl Default for MainWindowFocusMode {
-    fn default() -> Self {
-        Self::AutoHide
-    }
 }
 
 #[derive(Default)]
@@ -203,7 +198,7 @@ fn clamp_i32(v: i32, min: i32, max: i32) -> i32 {
 }
 
 pub(crate) fn restore_bounds_or_center(window: &impl Boundsable, state: &WindowState) {
-    let last = state.last_bounds.lock().ok().and_then(|g| g.clone());
+    let last = state.last_bounds.lock().ok().and_then(|g| *g);
 
     if let Some((pos, size)) = last {
         let monitors = window.available_monitors().unwrap_or_default();
@@ -276,7 +271,7 @@ pub(crate) fn load_main_window_bounds_from_config(
 }
 
 pub(crate) fn persist_main_window_bounds(app: &tauri::AppHandle, state: &WindowState) {
-    let saved = state.last_bounds.lock().ok().and_then(|g| g.clone());
+    let saved = state.last_bounds.lock().ok().and_then(|g| *g);
     let Some((pos, size)) = saved else {
         return;
     };
@@ -340,7 +335,7 @@ pub(crate) fn load_browser_window_bounds_from_config(
 }
 
 pub(crate) fn persist_browser_window_bounds(app: &tauri::AppHandle, state: &BrowserWindowState) {
-    let saved = state.last_bounds.lock().ok().and_then(|g| g.clone());
+    let saved = state.last_bounds.lock().ok().and_then(|g| *g);
     let Some((pos, size)) = saved else {
         return;
     };

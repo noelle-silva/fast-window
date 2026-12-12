@@ -18,7 +18,9 @@ export async function hostToast(message: unknown): Promise<void> {
 
   try {
     window.dispatchEvent(new CustomEvent('fast-window:toast', { detail: { message: msg } }))
-  } catch {}
+  } catch {
+    // CustomEvent 在非浏览器环境不可用时忽略，界面降级由调用方决定
+  }
 }
 
 export async function hostActivatePlugin(pluginId: unknown): Promise<void> {
@@ -34,6 +36,8 @@ export async function hostActivatePlugin(pluginId: unknown): Promise<void> {
 
   try {
     window.dispatchEvent(new CustomEvent('fast-window:activate-plugin', { detail: { pluginId: pid } }))
-  } catch {}
+  } catch {
+    // CustomEvent 在非浏览器环境不可用时忽略，界面降级由调用方决定
+  }
 }
 

@@ -436,7 +436,7 @@ pub(crate) async fn gateway_test_channel(
     req: GatewayTestChannelRequest,
     channel: Channel<GatewayTestChannelEvent>,
 ) -> Result<GatewayTestChannelResult, String> {
-    let total = req.total.max(1).min(200);
+    let total = req.total.clamp(1, 200);
     let delay_ms = req.delay_ms.unwrap_or(50).min(2_000);
 
     for seq in 1..=total {
