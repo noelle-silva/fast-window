@@ -66,7 +66,7 @@ export function PluginCardContent(props: { plugin: Plugin; layout: PluginBrowseL
           })}
           />
         ) : null}
-      {plugin.iconBadge ? <PluginIconBadgeView badge={plugin.iconBadge} avatarSize={size} /> : null}
+      {plugin.iconBadge === 'shortcut-command' ? <ShortcutBadge avatarSize={size} /> : null}
     </Box>
   )
 
@@ -183,71 +183,35 @@ export function PluginCardContent(props: { plugin: Plugin; layout: PluginBrowseL
   )
 }
 
-function PluginIconBadgeView(props: { badge: NonNullable<Plugin['iconBadge']>; avatarSize: number }) {
-  const { badge, avatarSize } = props
+function ShortcutBadge({ avatarSize }: { avatarSize: number }) {
+  const label = '快捷入口'
+  const badgeSize = Math.max(14, Math.round(avatarSize * 0.34))
+  const iconSize = Math.max(9, Math.round(badgeSize * 0.68))
 
-  if (badge.kind === 'shortcut-command') {
-    const badgeSize = Math.max(14, Math.round(avatarSize * 0.34))
-    const iconSize = Math.max(9, Math.round(badgeSize * 0.68))
-
-    return (
-      <Box
-        title={badge.label}
-        aria-label={badge.label}
-        role="img"
-        sx={theme => ({
-          position: 'absolute',
-          right: -2,
-          bottom: -2,
-          width: badgeSize,
-          height: badgeSize,
-          borderRadius: '999px',
-          display: 'grid',
-          placeItems: 'center',
-          color: theme.palette.common.white,
-          bgcolor: theme.palette.primary.main,
-          boxShadow: `0 0 0 2px ${theme.palette.background.paper}`,
-        })}
-      >
-        <SvgIcon viewBox="0 0 24 24" sx={{ fontSize: iconSize }}>
-          <path d="M13.2 3 5.5 13.4h5.2L9.8 21l8.7-11.4h-5.3L13.2 3Z" />
-        </SvgIcon>
-      </Box>
-    )
-  }
-
-  if (badge.kind === 'app-capability') {
-    const badgeSize = Math.max(14, Math.round(avatarSize * 0.34))
-    const iconSize = Math.max(9, Math.round(badgeSize * 0.66))
-
-    return (
-      <Box
-        title={badge.label}
-        aria-label={badge.label}
-        role="img"
-        sx={theme => ({
-          position: 'absolute',
-          right: -2,
-          bottom: -2,
-          width: badgeSize,
-          height: badgeSize,
-          borderRadius: '999px',
-          display: 'grid',
-          placeItems: 'center',
-          color: theme.palette.common.white,
-          bgcolor: theme.palette.secondary.main,
-          boxShadow: `0 0 0 2px ${theme.palette.background.paper}`,
-        })}
-      >
-        <SvgIcon viewBox="0 0 24 24" sx={{ fontSize: iconSize }}>
-          <path d="M12 3.5 19.5 8v8L12 20.5 4.5 16V8L12 3.5Zm0 2.3L6.5 9v6l5.5 3.2 5.5-3.2V9L12 5.8Zm0 4.2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z" />
-        </SvgIcon>
-      </Box>
-    )
-  }
-
-  const exhaustive: never = badge.kind
-  return exhaustive
+  return (
+    <Box
+      title={label}
+      aria-label={label}
+      role="img"
+      sx={theme => ({
+        position: 'absolute',
+        right: -2,
+        bottom: -2,
+        width: badgeSize,
+        height: badgeSize,
+        borderRadius: '999px',
+        display: 'grid',
+        placeItems: 'center',
+        color: theme.palette.common.white,
+        bgcolor: theme.palette.primary.main,
+        boxShadow: `0 0 0 2px ${theme.palette.background.paper}`,
+      })}
+    >
+      <SvgIcon viewBox="0 0 24 24" sx={{ fontSize: iconSize }}>
+        <path d="M13.2 3 5.5 13.4h5.2L9.8 21l8.7-11.4h-5.3L13.2 3Z" />
+      </SvgIcon>
+    </Box>
+  )
 }
 
 export function getCardDragSx(draggingId: string | null, dragOverId: string | null, dragOverAfter: boolean, reorderMode: boolean, pluginId: string) {

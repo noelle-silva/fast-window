@@ -1,14 +1,10 @@
 import { invoke } from '@tauri-apps/api/core'
 import type { AppActivationAction, AppStatus, AppStopResult, RegisteredApp } from './types'
 
-export type AppLaunchOptions = {
-  extraEnvs?: Array<[string, string]>
-}
-
-function buildLaunchArgs(app: RegisteredApp, action?: AppActivationAction, command?: string): string[] {
+function buildLaunchArgs(app: RegisteredApp, action: AppActivationAction, command?: string): string[] {
   const args: string[] = ['--fw-launched']
 
-  args.push('--fw-action', action ?? 'toggle')
+  args.push('--fw-action', action)
 
   args.push('--fw-mode', app.displayMode ?? 'default')
 
@@ -24,23 +20,24 @@ function buildLaunchArgs(app: RegisteredApp, action?: AppActivationAction, comma
   return args
 }
 
-export async function launchApp(
-  app: RegisteredApp,
-  action?: AppActivationAction,
-  command?: string,
-  options?: AppLaunchOptions,
-): Promise<void> {
-  const args = buildLaunchArgs(app, action, command)
-  await invoke('app_launch', { appId: app.id, exePath: app.path, args, options })
+// Quick Bar 通过启动环境连接平台，主页无需读取或保存能力清单。
+async function launchRequest(app: RegisteredApp, action: AppActivationAction, command?: string) {
+  const options = app.id === 'quick-bar'
+    ? { extraEnvs: await invoke<Array<[string, string]>>('app_capability_env_vars') }
+    : undefined
+  return { appId: app.id, exePath: app.path, args: buildLaunchArgs(app, action, command), options }
 }
 
-export async function restartApp(
+export async function launchApp(
   app: RegisteredApp,
-  action: AppActivationAction = 'show',
-  options?: AppLaunchOptions,
-): Promise<AppStopResult> {
-  const args = buildLaunchArgs(app, action)
-  return invoke<AppStopResult>('app_restart', { appId: app.id, exePath: app.path, args, options })
+  action: AppActivationAction = 'toggle',
+  command?: string,
+): Promise<void> {
+  await invoke('app_launch', await launchRequest(app, action, command))
+}
+
+export async function restartApp(app: RegisteredApp, action: AppActivationAction = 'show'): Promise<AppStopResult> {
+  return invoke<AppStopResult>('app_restart', await launchRequest(app, action))
 }
 
 export async function openAppFolder(app: RegisteredApp): Promise<void> {

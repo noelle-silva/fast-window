@@ -1,8 +1,8 @@
 {
   "$comment": "现役前端代码治理棘轮：冻结 2026-12-12 的存量调用与越权导入，只允许下降。新增文件严格为 0；清理存量后必须同步下调 baselineCalls 并移出对应清单，禁止为通过检查而调大任何列表或基线。",
   "baselineCalls": {
-    "useEffect": 44,
-    "timer": 11
+    "useEffect": 41,
+    "timer": 10
   },
   "legacyExcludedDirectories": [
     "src/plugins"
@@ -38,11 +38,9 @@
     "src/appStore/useStoreTasks.ts",
     "src/components/AppStoreView.tsx",
     "src/components/BrowserBarWindow.tsx",
-    "src/components/CapabilityRegistryPage.tsx",
     "src/components/HostDevToolsPanel.tsx",
     "src/components/SettingsView.tsx",
     "src/components/WallpaperViewEditorDialog.tsx",
-    "src/components/capabilityRegistry/CapabilityConfigPanel.tsx",
     "src/devConsole/useDevConsole.ts",
     "src/hostUpdate/useHostUpdateCheck.ts"
   ],
@@ -56,8 +54,6 @@
   "tauriImportFiles": [
     "src/App.tsx",
     "src/apps/AppRegistrationPanel.tsx",
-    "src/apps/appCapabilities.ts",
-    "src/apps/appCapabilitySelections.ts",
     "src/apps/appHostShortcuts.ts",
     "src/apps/appLauncher.ts",
     "src/apps/appRegistry.ts",

@@ -26,12 +26,7 @@ export interface Plugin {
     type: 'registered-app'
     running: boolean
   }
-  iconBadge?: PluginIconBadge
-}
-
-export type PluginIconBadge = {
-  kind: 'shortcut-command' | 'app-capability'
-  label: string
+  iconBadge?: 'shortcut-command'
 }
 
 export type PluginBrowseLayout = 'list' | 'grid' | 'icon'

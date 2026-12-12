@@ -10,7 +10,7 @@
  *
  * 内层（--managed）：
  *   用无头 Chromium/Edge 经原生 CDP 执行 N 步确定性伪随机 UI 操作序列
- *   （mulberry32(seed)）：主页搜索、列表项点击、设置/商店/能力登记簿/后台页切换、
+ *   （mulberry32(seed)）：主页搜索、列表项点击、设置/商店/后台页切换、
  *   应用注册面板、导入对话框开合与 ESC 收口。每一步后断言：
  *     1. 根容器存在且非空白；
  *     2. 页面仍有导航锚点（搜索框 / 返回按钮 / 对话框），无白屏崩溃；
@@ -69,7 +69,6 @@ const STEP_SETTLE_MS = 140
 const VIEW_TARGETS = [
   { label: '设置', title: '设置' },
   { label: '应用商店', title: '应用商店' },
-  { label: '能力登记簿', title: '能力登记簿' },
   { label: '后台管理', title: '后台管理' },
 ]
 const SETTINGS_TABS = ['常规', '外观', '数据', '插件管理', '应用注册', '快捷键', 'WebView', '关于']
