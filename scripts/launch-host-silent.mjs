@@ -2,7 +2,7 @@
 /**
  * 真实静默桌面宿主的租约内启动器。
  *
- * 由 `launch/eucli-inst-host.toml` 作为受管进程拉起。职责边界：
+ * 由 `launch/eucli-inst-host.toml` 作为受管进程拉起。职责范围：
  *   1. 把已编译好的 fast-window.exe 复制到租约临时目录的 host-app/ 下，
  *      确保进程树绝不从源码仓路径启动；
  *   2. 在同目录写 launch.local.json，把实例名、数据目录与 Dev 控制台端口钉死；
