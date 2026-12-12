@@ -25,9 +25,13 @@ export function suggestAppCandidates(
 }
 
 /// 把候选应用补进当前输入，保留已经写好的动作词。
+///
+/// 只有输入里真的存在动作词（含分隔空白）才保留前缀；裸输入按「尚未写动作」
+/// 处理，直接用候选补全。否则 `applyCandidate` 会把候选自己当成动作词再拼一遍，
+/// 让同一个输入无法二次收敛。
 export function applyCandidate(input: string, appId: string): string {
-  const { action } = parseInput(input)
-  return action ? `${action} ${appId}` : appId
+  const { hasAction, action } = parseInput(input)
+  return hasAction ? `${action} ${appId}` : appId
 }
 
 function parseInput(input: string): { hasAction: boolean; action: string; fragment: string } {
