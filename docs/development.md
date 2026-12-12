@@ -90,5 +90,5 @@ node scripts/bump-host-version.mjs --check
 node scripts/bump-host-version.mjs --bump patch --dry-run
 ```
 
-<!-- edm-dep: package.json @ b2a5918118e7 -->
-<!-- edm-dep: eucli-run.json @ 1d241e324995 -->
+<!-- edm-dep: package.json @ 4243aec6c05a -->
+<!-- edm-dep: eucli-run.json @ 14534e891859 -->
