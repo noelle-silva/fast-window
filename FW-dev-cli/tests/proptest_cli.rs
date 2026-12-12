@@ -1,4 +1,4 @@
-//! CLI 属性测试：参数解析永不 panic、端口边界、TOML 往返与回环 URL 构造不变量。
+//! CLI 属性测试：参数解析永不 panic、端口范围、TOML 往返与回环 URL 构造不变量。
 //!
 //! 所有 `proptest!` 都显式关闭 `failure_persistence`：
 //! 失败反例只存在于本次验证会话，绝不在源码树生成 `proptest-regressions/`。
