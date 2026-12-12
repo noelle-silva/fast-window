@@ -277,3 +277,103 @@ mod tests {
         assert_eq!(error.code, HostActionErrorCode::MissingTarget);
     }
 }
+
+#[cfg(test)]
+mod property_tests {
+    use super::{parse_command, HostActionErrorCode, HostActionTarget, HostAppAction};
+    use proptest::prelude::*;
+
+    const KNOWN_WORDS: [&str; 13] = [
+        "stop", "kill", "force-stop", "force_stop", "start", "restart", "status", "list",
+        "folder", "info", "capability", "env", "register",
+    ];
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            // 绝不在源码树生成 proptest-regressions/：失败案例只在本条验证会话里复现。
+            failure_persistence: None,
+            cases: 256,
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn arbitrary_command_text_never_panics(input in ".*") {
+            let _ = parse_command(&input);
+        }
+
+        #[test]
+        fn register_preserves_the_executable_path_verbatim(target in ".*") {
+            prop_assume!(!target.trim().is_empty());
+            let parsed = parse_command(&format!("register {target}")).map_err(|error| TestCaseError::fail(error.message))?;
+            prop_assert_eq!(parsed.action, HostAppAction::Register);
+            prop_assert_eq!(parsed.target, HostActionTarget::App(target.trim().to_string()));
+        }
+
+        #[test]
+        fn unknown_action_words_are_rejected(word in "[A-Za-z][A-Za-z0-9_-]{0,16}") {
+            prop_assume!(!KNOWN_WORDS.contains(&word.to_lowercase().as_str()));
+            let parsed = parse_command(&format!("{word} target"));
+            prop_assert!(matches!(
+                parsed,
+                Err(ref error) if error.code == HostActionErrorCode::UnknownAction
+            ));
+        }
+
+        #[test]
+        fn actions_without_a_target_are_rejected(action in prop_oneof![
+            Just("stop"),
+            Just("kill"),
+            Just("force-stop"),
+            Just("force_stop"),
+            Just("start"),
+            Just("restart"),
+            Just("folder"),
+            Just("info"),
+            Just("capability"),
+            Just("register"),
+        ]) {
+            let parsed = parse_command(action);
+            prop_assert!(matches!(
+                parsed,
+                Err(ref error) if error.code == HostActionErrorCode::MissingTarget
+            ));
+        }
+
+        #[test]
+        fn targetless_queries_default_to_all(action in prop_oneof![
+            Just("status"),
+            Just("list"),
+            Just("env"),
+        ]) {
+            let parsed = parse_command(action).map_err(|error| TestCaseError::fail(error.message))?;
+            prop_assert_eq!(parsed.target, HostActionTarget::All);
+        }
+
+        #[test]
+        fn list_rejects_any_target(target in r"[^\s]+") {
+            let parsed = parse_command(&format!("list {target}"));
+            prop_assert!(matches!(
+                parsed,
+                Err(ref error) if error.code == HostActionErrorCode::InvalidCommand
+            ));
+        }
+
+        #[test]
+        fn all_is_the_only_reserved_target(text in ".*") {
+            let parsed = HostActionTarget::from_raw(&text);
+            let trimmed = text.trim();
+            if trimmed == "--all" {
+                prop_assert_eq!(parsed, HostActionTarget::All);
+            } else {
+                prop_assert_eq!(parsed, HostActionTarget::App(trimmed.to_string()));
+            }
+        }
+    }
+
+    #[test]
+    fn action_words_are_case_insensitive_and_trimmed() {
+        let parsed = parse_command("  STOP   demo  ").expect("parse");
+        assert_eq!(parsed.action, HostAppAction::Stop);
+        assert_eq!(parsed.target, HostActionTarget::App("demo".to_string()));
+    }
+}

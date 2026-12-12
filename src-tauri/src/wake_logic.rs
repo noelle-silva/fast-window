@@ -202,3 +202,117 @@ mod tests {
         assert_eq!(action, WakeAction::HideBrowser);
     }
 }
+
+#[cfg(test)]
+mod property_tests {
+    use super::{decide, Snapshot, UiMode, WakeAction, WakeEvent};
+    use proptest::prelude::*;
+
+    fn snapshot_strategy() -> impl Strategy<Value = Snapshot> {
+        (
+            prop_oneof![
+                Just(UiMode::MainVisible),
+                Just(UiMode::BrowserVisible),
+                Just(UiMode::Hidden),
+            ],
+            any::<bool>(),
+            any::<bool>(),
+            any::<bool>(),
+            any::<bool>(),
+            any::<bool>(),
+            any::<bool>(),
+        )
+            .prop_map(
+                |(
+                    mode,
+                    browser_active,
+                    browser_exists,
+                    browser_visible,
+                    browser_focused,
+                    main_visible,
+                    main_focused,
+                )| Snapshot {
+                    mode,
+                    browser_active,
+                    browser_exists,
+                    browser_visible,
+                    browser_focused,
+                    main_visible,
+                    main_focused,
+                },
+            )
+    }
+
+    fn browser_owns_wake(snapshot: &Snapshot) -> bool {
+        snapshot.browser_exists
+            && (snapshot.browser_active
+                || snapshot.browser_visible
+                || snapshot.browser_focused
+                || snapshot.mode == UiMode::BrowserVisible)
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            // 绝不在源码树生成 proptest-regressions/：失败案例只在本条验证会话里复现。
+            failure_persistence: None,
+            cases: 256,
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn every_action_maps_to_a_consistent_mode(snapshot in snapshot_strategy()) {
+            let (mode, action) = decide(snapshot, WakeEvent::WakeKey);
+            match action {
+                WakeAction::ShowMain | WakeAction::FocusMain => prop_assert_eq!(mode, UiMode::MainVisible),
+                WakeAction::ShowBrowser => prop_assert_eq!(mode, UiMode::BrowserVisible),
+                WakeAction::HideMain | WakeAction::HideBrowser => prop_assert_eq!(mode, UiMode::Hidden),
+            }
+        }
+
+        #[test]
+        fn browser_voice_owns_wake_and_toggles_visibility(snapshot in snapshot_strategy()) {
+            let (_, action) = decide(snapshot, WakeEvent::WakeKey);
+            if browser_owns_wake(&snapshot) {
+                prop_assert!(matches!(action, WakeAction::ShowBrowser | WakeAction::HideBrowser));
+                // 先找回、再收起：可见时收起，不可见时拉回。
+                prop_assert_eq!(matches!(action, WakeAction::HideBrowser), snapshot.browser_visible);
+            } else {
+                prop_assert!(matches!(
+                    action,
+                    WakeAction::ShowMain | WakeAction::FocusMain | WakeAction::HideMain
+                ));
+            }
+        }
+
+        #[test]
+        fn main_voice_focuses_before_hiding(
+            snapshot in snapshot_strategy().prop_filter(
+                "剥离浏览器优先态，单独校验主窗口语义",
+                |snapshot| !browser_owns_wake(snapshot),
+            ),
+        ) {
+            let (_, action) = decide(snapshot, WakeEvent::WakeKey);
+            if snapshot.main_visible && snapshot.main_focused {
+                prop_assert_eq!(action, WakeAction::HideMain);
+            } else if snapshot.main_visible {
+                prop_assert_eq!(action, WakeAction::FocusMain);
+            } else {
+                prop_assert_eq!(action, WakeAction::ShowMain);
+            }
+        }
+
+        #[test]
+        fn browser_priority_is_independent_of_main_window_state(
+            snapshot in snapshot_strategy(),
+            main_visible in any::<bool>(),
+            main_focused in any::<bool>(),
+        ) {
+            if !browser_owns_wake(&snapshot) {
+                return Ok(());
+            }
+            let with_main = Snapshot { main_visible, main_focused, ..snapshot };
+            let (_, action) = decide(with_main, WakeEvent::WakeKey);
+            prop_assert!(matches!(action, WakeAction::ShowBrowser | WakeAction::HideBrowser));
+        }
+    }
+}

@@ -27,6 +27,11 @@ zip = { version = "2.2", default-features = false, features = ["deflate"] }
 rusqlite = { version = "0.31", features = ["bundled", "hooks"] }
 getrandom = "0.2"
 
+[dev-dependencies]
+# 属性测试只进入测试目标；所有 proptest! 显式关闭 failure_persistence，
+# 绝不在源码树生成 proptest-regressions/。
+proptest = "1"
+
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
