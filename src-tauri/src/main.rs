@@ -281,7 +281,7 @@ pub(crate) async fn open_browser_window_impl(
     let webview_settings = load_webview_settings(&app);
     let video_script = browser_video_injection_script(&webview_settings.video)?;
 
-    let bar = tauri::WebviewWindowBuilder::new(
+    let mut bar_builder = tauri::WebviewWindowBuilder::new(
         &app,
         BROWSER_BAR_WINDOW_LABEL,
         tauri::WebviewUrl::App("index.html".into()),
@@ -296,12 +296,16 @@ pub(crate) async fn open_browser_window_impl(
     .shadow(false)
     .always_on_top(true)
     .skip_taskbar(true)
-    .visible(false)
-    .build()
-    .map_err(|e| format!("创建顶部栏窗口失败: {e}"))?;
+    .visible(false);
+    if let Some(dir) = launch_config::prepared_webview_data_dir() {
+        bar_builder = bar_builder.data_directory(dir.to_path_buf());
+    }
+    let bar = bar_builder
+        .build()
+        .map_err(|e| format!("创建顶部栏窗口失败: {e}"))?;
 
     let app_ = app.clone();
-    let content = tauri::WebviewWindowBuilder::new(
+    let mut content_builder = tauri::WebviewWindowBuilder::new(
         &app,
         BROWSER_WINDOW_LABEL,
         tauri::WebviewUrl::External(parsed),
@@ -332,9 +336,13 @@ pub(crate) async fn open_browser_window_impl(
     .shadow(false)
     .always_on_top(true)
     .skip_taskbar(true)
-    .visible(false)
-    .build()
-    .map_err(|e| format!("创建浏览窗口失败: {e}"))?;
+    .visible(false);
+    if let Some(dir) = launch_config::prepared_webview_data_dir() {
+        content_builder = content_builder.data_directory(dir.to_path_buf());
+    }
+    let content = content_builder
+        .build()
+        .map_err(|e| format!("创建浏览窗口失败: {e}"))?;
 
     // 初次创建时不要跟随 main（因为 main 已被移到屏幕外隐藏了），用浏览栈的恢复/居中逻辑。
     let saved = {
@@ -2511,7 +2519,8 @@ fn main() {
             std::process::exit(1);
         }
     };
-    if let Err(error) = launch.configure_webview_dir() {
+    launch_config::sanitize_webview_env();
+    if let Err(error) = launch.prepare_webview_data_dir() {
         eprintln!("[fast-window] {error}");
         std::process::exit(1);
     }

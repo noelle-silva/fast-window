@@ -70,6 +70,7 @@ fn dev_terminal_command(
     let mut command = Command::new("cmd.exe");
     command
         .current_dir(workspace_root)
+        .env_remove(crate::launch_config::WEBVIEW2_USER_DATA_FOLDER_ENV)
         .creation_flags(CREATE_NO_WINDOW)
         .arg("/d")
         .arg("/s")

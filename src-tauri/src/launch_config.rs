@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 
 pub(crate) const LAUNCH_CONFIG_FILE: &str = "launch.local.json";
+pub(crate) const WEBVIEW2_USER_DATA_FOLDER_ENV: &str = "WEBVIEW2_USER_DATA_FOLDER";
 
 /// 可用端口下限：与 Dev 控制台对宿主配置的口径一致，特权端口不参与分配。
 pub(crate) const MIN_USABLE_PORT: u16 = 1024;
@@ -37,6 +38,26 @@ pub(crate) struct LaunchConfig {
 }
 
 static CURRENT: OnceLock<LaunchConfig> = OnceLock::new();
+static WEBVIEW_DATA_DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
+
+#[cfg(test)]
+pub(crate) fn webview_env_test_lock() -> &'static std::sync::Mutex<()> {
+    static LOCK: OnceLock<std::sync::Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| std::sync::Mutex::new(()))
+}
+
+/// 清除可能从父进程继承的 `WEBVIEW2_USER_DATA_FOLDER` 环境变量。
+///
+/// WebView2 中该环境变量优先级高于 `WebviewWindowBuilder::data_directory`，
+/// 一旦存在会全局覆盖本进程所有窗口的目录配置（含 Dev 控制台），并继续遗传给子应用。
+pub(crate) fn sanitize_webview_env() {
+    std::env::remove_var(WEBVIEW2_USER_DATA_FOLDER_ENV);
+}
+
+/// 返回启动阶段已准备好的便携 WebView2 目录；MSI 只读安装且未覆盖时为 None。
+pub(crate) fn prepared_webview_data_dir() -> Option<&'static Path> {
+    WEBVIEW_DATA_DIR.get().and_then(|dir| dir.as_deref())
+}
 
 /// 读取本体旁边的启动配置，整个进程只读一次。
 pub(crate) fn init() -> Result<&'static LaunchConfig, String> {
@@ -87,11 +108,14 @@ impl LaunchConfig {
         None
     }
 
-    /// 便携模式或显式指定数据根目录时，把 WebView2 内核数据放在实例根目录下，不落到系统盘。
-    /// 若程序装在只读目录（MSI 安装版）且未指定覆盖目录，则保持系统默认 WebView2 目录。
-    pub(crate) fn configure_webview_dir(&self) -> Result<(), String> {
+    /// 便携模式或显式指定数据根目录时，准备实例根目录下的 WebView2 内核目录并缓存，
+    /// 供后续创建窗口时按窗口传入 `WebviewWindowBuilder::data_directory`。
+    /// 绝不设置 `WEBVIEW2_USER_DATA_FOLDER` 环境变量，避免覆盖多窗口独立目录或被子进程继承。
+    /// 若程序装在只读目录（MSI 安装版）且未指定覆盖目录，则返回 None 保持系统默认目录。
+    pub(crate) fn prepare_webview_data_dir(&self) -> Result<Option<PathBuf>, String> {
         let Some(base_dir) = self.portable_base_dir() else {
-            return Ok(());
+            let _ = WEBVIEW_DATA_DIR.set(None);
+            return Ok(None);
         };
         let webview_dir = base_dir.join("webview2");
         fs::create_dir_all(&webview_dir).map_err(|e| {
@@ -100,8 +124,8 @@ impl LaunchConfig {
                 webview_dir.display()
             )
         })?;
-        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", webview_dir);
-        Ok(())
+        let _ = WEBVIEW_DATA_DIR.set(Some(webview_dir.clone()));
+        Ok(Some(webview_dir))
     }
 }
 
@@ -253,6 +277,78 @@ mod tests {
         assert!(parse(r#"{ "devServerPort": 0 }"#).is_err());
         assert!(parse(r#"{ "unknown": 1 }"#).is_err());
         assert!(parse("not json").is_err());
+    }
+
+    #[test]
+    fn prepare_webview_data_dir_does_not_set_global_env_and_sanitize_clears_inherited_env() {
+        let _guard = webview_env_test_lock()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let prev = std::env::var_os(WEBVIEW2_USER_DATA_FOLDER_ENV);
+        let root = std::env::temp_dir().join(format!(
+            "fast-window-webview-dir-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+
+        std::env::set_var(WEBVIEW2_USER_DATA_FOLDER_ENV, root.join("poison"));
+        sanitize_webview_env();
+        assert_eq!(std::env::var_os(WEBVIEW2_USER_DATA_FOLDER_ENV), None);
+
+        let config = LaunchConfig {
+            instance: None,
+            data_dir: Some(root.clone()),
+            dev_console_port: None,
+        };
+        let prepared = config.prepare_webview_data_dir().unwrap();
+        assert_eq!(prepared, Some(root.join("webview2")));
+        assert!(root.join("webview2").is_dir());
+        assert_eq!(std::env::var_os(WEBVIEW2_USER_DATA_FOLDER_ENV), None);
+
+        let _ = fs::remove_dir_all(&root);
+        if let Some(value) = prev {
+            std::env::set_var(WEBVIEW2_USER_DATA_FOLDER_ENV, value);
+        } else {
+            std::env::remove_var(WEBVIEW2_USER_DATA_FOLDER_ENV);
+        }
+    }
+
+    fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            if path.is_dir() {
+                collect_rs_files(&path, out);
+            } else if path.extension().and_then(|ext| ext.to_str()) == Some("rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    #[test]
+    fn production_rust_sources_never_set_webview2_user_data_folder_env() {
+        let src_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        collect_rs_files(&src_dir, &mut files);
+        let mut violations = Vec::new();
+        for file in files {
+            let text = fs::read_to_string(&file).unwrap();
+            let production_part = text.split("#[cfg(test)]").next().unwrap_or(&text);
+            for (index, line) in production_part.lines().enumerate() {
+                let code = line.split("//").next().unwrap_or("");
+                if code.contains("set_var")
+                    && (code.contains("WEBVIEW2_USER_DATA_FOLDER")
+                        || code.contains("WEBVIEW2_USER_DATA_FOLDER_ENV"))
+                {
+                    violations.push(format!("{}:{}", file.display(), index + 1));
+                }
+            }
+        }
+        assert!(
+            violations.is_empty(),
+            "禁止在生产代码中设置 WEBVIEW2_USER_DATA_FOLDER 环境变量，发现违规: {violations:?}"
+        );
     }
 }
 

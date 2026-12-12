@@ -392,6 +392,7 @@ pub(crate) fn process_spawn(
     let mut cmd = Command::new(&command);
     cmd.args(args);
     cmd.current_dir(cwd);
+    cmd.env_remove(crate::launch_config::WEBVIEW2_USER_DATA_FOLDER_ENV);
     if !env.is_empty() {
         cmd.envs(env);
     }
@@ -663,6 +664,7 @@ pub(crate) async fn process_run(
     let mut cmd = Command::new(&command);
     cmd.args(args);
     cmd.current_dir(cwd);
+    cmd.env_remove(crate::launch_config::WEBVIEW2_USER_DATA_FOLDER_ENV);
     if !env.is_empty() {
         cmd.envs(env);
     }
