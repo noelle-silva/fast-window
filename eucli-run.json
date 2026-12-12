@@ -8,7 +8,10 @@
     "atom-test-unit": "pnpm run test:unit",
     "atom-test-rust": "node .dev-tools/general-verification-tools/verify-static-lint/run.mjs --rust-test",
     "atom-test-secret-scan": "node --test \".dev-tools/general-verification-tools/verify-secret-scan/**/*.test.mjs\"",
+    "atom-ui-light": "node .dev-tools/general-verification-tools/verify-ui-light/run.mjs",
+    "atom-host-silent": "node .dev-tools/general-verification-tools/verify-host-silent/run.mjs",
     "verify-static": "node scripts/run-eucli-actions.mjs atom-static-lint atom-secret-scan atom-version-check",
-    "verify-unit": "node scripts/run-eucli-actions.mjs atom-test-scripts atom-test-unit atom-test-rust atom-test-secret-scan"
+    "verify-unit": "node scripts/run-eucli-actions.mjs atom-test-scripts atom-test-unit atom-test-rust atom-test-secret-scan",
+    "verify-e2e": "node scripts/run-eucli-actions.mjs atom-ui-light atom-host-silent"
   }
 }
