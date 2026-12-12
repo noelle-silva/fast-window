@@ -34,7 +34,7 @@ import {
   listVisibleTopLevelWindows,
   processTree,
   processesMentioning,
-  visibleWindowsForPids,
+  visibleHostWindowsForPids,
   waitForPortClosed,
 } from '../lib/process-probe.mjs'
 import { ensureHostBinaries } from '../lib/host-binary.mjs'
@@ -276,7 +276,7 @@ async function verifyInsideLease(startedAt) {
 
     const allVisible = listVisibleTopLevelWindows()
     const treePids = new Set(tree.map(entry => entry.pid))
-    const visible = visibleWindowsForPids(treePids)
+    const visible = visibleHostWindowsForPids(treePids)
     if (visible.length > 0) {
       throw new VerificationError(`宿主进程树存在可见顶层窗口：${JSON.stringify(visible)}`)
     }

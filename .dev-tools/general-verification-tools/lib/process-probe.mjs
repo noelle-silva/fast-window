@@ -151,6 +151,9 @@ public static class FwWindowProbe
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
     [DllImport("user32.dll")]
     public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 }
@@ -161,12 +164,15 @@ $callback = [FwWindowProbe+EnumWindowsProc]{
     if ([FwWindowProbe]::IsWindowVisible($hWnd)) {
         $buffer = New-Object System.Text.StringBuilder 512
         [void][FwWindowProbe]::GetWindowText($hWnd, $buffer, 512)
+        $className = New-Object System.Text.StringBuilder 512
+        [void][FwWindowProbe]::GetClassName($hWnd, $className, 512)
         [uint32]$processId = 0
         [void][FwWindowProbe]::GetWindowThreadProcessId($hWnd, [ref]$processId)
         [void]$items.Add([pscustomobject]@{
             handle = $hWnd.ToInt64()
             pid = $processId
             title = $buffer.ToString()
+            className = $className.ToString()
         })
     }
     return $true
@@ -178,12 +184,36 @@ ConvertTo-Json -InputObject @($items) -Compress -Depth 3
     handle: Number(item.handle),
     pid: Number(item.pid),
     title: String(item.title || ''),
+    className: String(item.className || ''),
   }))
 }
 
 export function visibleWindowsForPids(pids) {
   const wanted = new Set([...pids].map(Number))
   return listVisibleTopLevelWindows().filter(window => wanted.has(window.pid))
+}
+
+/**
+ * 已知的非宿主 UI 辅助窗口。
+ *
+ * 它们由宿主进程树创建、带 WS_VISIBLE 样式，但并不构成用户可见的宿主界面：
+ * - `Tao Thread Event Target`：tao 的事件分发 helper，固定 15x15、位于 (0,0)；
+ * - `UAC Input Indicator*`：Windows 输入指示器浮层，可能由 WebView2 的输入线程承载。
+ * 真实宿主窗口（主窗口、浏览器窗口、对话框）不在此名单内，照常参与静默断言。
+ */
+const NON_HOST_WINDOW_CLASSES = new Set([
+  'Tao Thread Event Target',
+  'UAC Input Indicator',
+  'UAC_InputIndicatorOverlayWnd',
+])
+
+export function isHostUiWindow(window) {
+  return !NON_HOST_WINDOW_CLASSES.has(String(window.className || ''))
+}
+
+/** 只保留构成宿主界面的可见窗口；静默断言使用这一口径。 */
+export function visibleHostWindowsForPids(pids) {
+  return visibleWindowsForPids(pids).filter(isHostUiWindow)
 }
 
 export function terminateProcessTree(pid) {

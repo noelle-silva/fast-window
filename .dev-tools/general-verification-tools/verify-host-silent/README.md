@@ -33,7 +33,7 @@ node .dev-tools/general-verification-tools/verify-host-silent/run.mjs --skip-bui
 
 ## 验证内容
 
-1. **静默**：宿主进程树（`fast-window.exe` + `msedgewebview2.exe`）的 Win32 顶层可见窗口数为 0；
+1. **静默**：宿主进程树（`fast-window.exe` + `msedgewebview2.exe`）的 Win32 顶层可见窗口数为 0（窗口探针排除 tao 内部事件窗口与系统输入指示器浮层）；
 2. **实机挂载**：WebView2 CDP 连接成功，页面存在 `__TAURI_INTERNALS__`，0 个 `console.error`、0 个未捕获 `pageerror`；
 3. **隔离**：宿主二进制复制到租约 `host-app/` 后再启动，进程树不含源码仓路径；`data/`、`webview2/`、注册表全部落在租约 `dataDir` 内；源码仓根不出现运行期目录；
 4. **`fw-dev` 正向**：`health` 报告 `listening` 与正确端口；`apps` 初始为空；在租约临时目录构造带合法 `fw-app.json` 的合成 v5 应用，`register` 成功，`apps` 可见且注册表落盘在租约目录；
