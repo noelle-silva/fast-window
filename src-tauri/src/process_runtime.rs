@@ -343,7 +343,7 @@ fn trim_records(map: &mut HashMap<String, Arc<ProcessEntry>>) {
             (e.created_at_ms, e.id.clone(), exited)
         })
         .collect();
-    ids.sort_by(|a, b| a.0.cmp(&b.0));
+    ids.sort_by_key(|entry| entry.0);
 
     for (_, id, exited) in ids.into_iter() {
         if map.len() <= PROCESSES_TOTAL_LIMIT {

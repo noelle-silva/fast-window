@@ -198,7 +198,7 @@ pub(crate) fn builder_tail(builder: tauri::Builder<tauri::Wry>) -> tauri::Builde
 
             let lifecycle = app.state::<Arc<AppLifecycleManager>>().inner().clone();
             crate::capability_server::start_capability_server(app.handle().clone(), lifecycle.clone())
-                .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
+                .map_err(std::io::Error::other)?;
 
             // 宿主数据迁移必须早于任何宿主配置读取，避免启动阶段用旧位置/默认值初始化状态。
             let _ = migrations::migrate_host_files_into_app_dir(app.handle());
@@ -278,10 +278,7 @@ pub(crate) fn builder_tail(builder: tauri::Builder<tauri::Wry>) -> tauri::Builde
                     Some(&format!("Fast Window ({instance})")),
                 )
                 .map_err(|e| {
-                    std::io::Error::new(
-                        std::io::ErrorKind::Other,
-                        format!("隔离实例 {instance} 创建系统托盘失败: {e}"),
-                    )
+                    std::io::Error::other(format!("隔离实例 {instance} 创建系统托盘失败: {e}"))
                 })?;
                 return Ok(());
             }

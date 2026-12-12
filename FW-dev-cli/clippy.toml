@@ -1,0 +1,10 @@
+# fw-dev 命令行 crate 的 Clippy 配置。
+#
+# 1. 认知复杂度阈值：单函数超过 30 即视为不可维护，必须拆分职责。
+cognitive-complexity-threshold = 30
+
+# 2. 禁止阻塞式线程睡眠：等待必须可中断、可取消或事件驱动，
+#    而不是让整个线程在固定时间里失去响应。
+disallowed-methods = [
+  { path = "std::thread::sleep", reason = "禁止阻塞线程睡眠：请改用可中断等待（tokio::time::sleep、通道、事件或条件变量）" },
+]

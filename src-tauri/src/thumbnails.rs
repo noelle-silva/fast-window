@@ -43,18 +43,20 @@ fn win_hbitmap_to_png_data_url(
             return Err("读取缩略图失败（GetObjectW）".to_string());
         }
 
-        let width = bmp.bmWidth.max(1) as i32;
-        let height = bmp.bmHeight.max(1) as i32;
+        let width = bmp.bmWidth.max(1);
+        let height = bmp.bmHeight.max(1);
 
         // 32bpp BGRA，top-down（负高度）
-        let mut bi = BITMAPINFO::default();
-        bi.bmiHeader = BITMAPINFOHEADER {
-            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: width,
-            biHeight: -height,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB.0 as u32,
+        let mut bi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
             ..Default::default()
         };
 
@@ -83,7 +85,7 @@ fn win_hbitmap_to_png_data_url(
         }
 
         // BGRA -> RGBA
-        for p in bgra.chunks_exact_mut(4) {
+        for p in bgra.as_chunks_mut::<4>().0 {
             let b = p[0];
             let r = p[2];
             p[0] = r;

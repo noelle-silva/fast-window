@@ -90,6 +90,7 @@ pub(crate) fn is_dir_writable(dir: &Path) -> bool {
     match std::fs::OpenOptions::new()
         .create(true)
         .write(true)
+        .truncate(false)
         .open(&test)
     {
         Ok(_) => {

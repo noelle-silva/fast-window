@@ -175,16 +175,16 @@ fn apply_bottom_rounded_corners(window: &tauri::WebviewWindow, radius_dip: f64) 
 
         // 先做“全圆角”的 round rect，再把顶部条形区域并回去 => 只保留底部两角圆角
         let round = CreateRoundRectRgn(0, 0, w + 1, h + 1, r * 2, r * 2);
-        if round.0 == std::ptr::null_mut() {
+        if round.0.is_null() {
             return;
         }
         let top = CreateRectRgn(0, 0, w + 1, r + 1);
-        if top.0 == std::ptr::null_mut() {
+        if top.0.is_null() {
             let _ = DeleteObject(round.into());
             return;
         }
         let combined = CreateRectRgn(0, 0, 0, 0);
-        if combined.0 == std::ptr::null_mut() {
+        if combined.0.is_null() {
             let _ = DeleteObject(round.into());
             let _ = DeleteObject(top.into());
             return;
@@ -343,7 +343,7 @@ pub(crate) async fn open_browser_window_impl(
             .last_bounds
             .lock()
             .ok()
-            .and_then(|g| g.clone())
+            .and_then(|g| *g)
             .or_else(|| load_browser_window_bounds_from_config(&app))
     };
     if let Some((pos, total)) = saved {
@@ -669,7 +669,7 @@ struct WebviewVideoSettings {
     presets: Vec<WebviewVideoSpeedPreset>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct WebviewSettings {
     video: WebviewVideoSettings,
@@ -701,19 +701,11 @@ impl Default for WebviewVideoSettings {
     }
 }
 
-impl Default for WebviewSettings {
-    fn default() -> Self {
-        Self {
-            video: WebviewVideoSettings::default(),
-        }
-    }
-}
-
 fn clamp_video_rate(rate: f64, max_rate: f64) -> f64 {
     let max_rate = if max_rate.is_finite() { max_rate } else { 16.0 };
-    let max_rate = max_rate.max(0.25).min(16.0);
+    let max_rate = max_rate.clamp(0.25, 16.0);
     let mut r = if rate.is_finite() { rate } else { 1.0 };
-    r = r.max(0.25).min(max_rate);
+    r = r.clamp(0.25, max_rate);
     (r * 100.0).round() / 100.0
 }
 
@@ -1425,7 +1417,7 @@ fn plugin_images_list(
         items.push((modified, path));
     }
 
-    items.sort_by(|a, b| b.0.cmp(&a.0));
+    items.sort_by_key(|entry| std::cmp::Reverse(entry.0));
     Ok(items
         .into_iter()
         .map(|(_, p)| p.to_string_lossy().to_string())
@@ -1614,14 +1606,12 @@ pub(crate) fn load_main_window_focus_mode_pref(app: &tauri::AppHandle) -> MainWi
     }
 
     // 兼容上一版（短暂存在过的 bool 开关）：true => Normal；false/缺失 => AutoHide
-    if map.contains_key("mainWindowKeepVisibleOnBlur") {
-        if map
-            .get("mainWindowKeepVisibleOnBlur")
-            .and_then(|v| v.as_bool())
-            == Some(true)
-        {
-            return MainWindowFocusMode::Normal;
-        }
+    if map
+        .get("mainWindowKeepVisibleOnBlur")
+        .and_then(|v| v.as_bool())
+        == Some(true)
+    {
+        return MainWindowFocusMode::Normal;
     }
 
     MainWindowFocusMode::AutoHide
@@ -2352,12 +2342,10 @@ fn set_main_window_mode_shortcut(
         if let Some(s) = prev {
             let _ = app.global_shortcut().unregister(s);
         }
-        if let Err(e) = update_app_config_map(&app, |map| {
+        update_app_config_map(&app, |map| {
             map.remove(MAIN_WINDOW_MODE_SHORTCUT_KEY);
             Ok(())
-        }) {
-            return Err(e);
-        }
+        })?;
 
         if let Ok(mut g) = state.current.lock() {
             *g = None;
@@ -2408,11 +2396,10 @@ fn set_main_window_mode_shortcut(
 #[tauri::command]
 fn pause_main_window_mode_shortcut(app: tauri::AppHandle) -> Result<(), String> {
     let state = app.state::<MainWindowModeShortcutState>();
-    let current = state
+    let current = *state
         .current
         .lock()
-        .map_err(|_| "内部状态锁失败".to_string())?
-        .clone();
+        .map_err(|_| "内部状态锁失败".to_string())?;
 
     if let Ok(mut p) = state.paused.lock() {
         if *p {
@@ -2430,11 +2417,10 @@ fn pause_main_window_mode_shortcut(app: tauri::AppHandle) -> Result<(), String> 
 #[tauri::command]
 fn resume_main_window_mode_shortcut(app: tauri::AppHandle) -> Result<(), String> {
     let state = app.state::<MainWindowModeShortcutState>();
-    let current = state
+    let current = *state
         .current
         .lock()
-        .map_err(|_| "内部状态锁失败".to_string())?
-        .clone();
+        .map_err(|_| "内部状态锁失败".to_string())?;
 
     let mut should_resume = false;
     if let Ok(p) = state.paused.lock() {
@@ -2470,18 +2456,20 @@ fn resume_main_window_mode_shortcut(app: tauri::AppHandle) -> Result<(), String>
 fn get_auto_start(_app: tauri::AppHandle) -> AutoStartStatus {
     #[cfg(target_os = "windows")]
     {
-        return AutoStartStatus {
+        AutoStartStatus {
             supported: true,
             enabled: auto_start::is_enabled(AUTO_START_REG_VALUE),
             scope: "currentUser",
-        };
+        }
     }
 
     #[cfg(not(target_os = "windows"))]
-    AutoStartStatus {
-        supported: false,
-        enabled: false,
-        scope: "unsupported",
+    {
+        AutoStartStatus {
+            supported: false,
+            enabled: false,
+            scope: "unsupported",
+        }
     }
 }
 

@@ -217,8 +217,8 @@ enum StoreAppState {
     NotInstalled,
     /// 有注册记录，但记录指向的应用当前不可用（如可执行文件已丢失）。
     Broken(Value),
-    /// 已注册且可用。
-    Installed(RegisteredInstalledApp),
+    /// 已注册且可用。用 Box 避免三态枚举被大结构体整体撑大（其余分支无需承担该体积）。
+    Installed(Box<RegisteredInstalledApp>),
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -374,7 +374,7 @@ pub(crate) fn prepare_update_target(
 ) -> Result<PreparedUpdate, String> {
     let req = normalize_update_request(req)?;
     let existing = match resolve_store_app_state(app, &req.expected_id)? {
-        StoreAppState::Installed(existing) => existing,
+        StoreAppState::Installed(existing) => *existing,
         StoreAppState::NotInstalled => {
             return Err(format!("注册应用不存在: {}", req.expected_id));
         }
@@ -751,7 +751,7 @@ fn classify_store_app_state(
         return Err(format!("多个注册应用指向同一个商店应用: {expected_id}"));
     }
     if let Some(installed) = matches.pop() {
-        return Ok(StoreAppState::Installed(installed));
+        return Ok(StoreAppState::Installed(Box::new(installed)));
     }
     Ok(match broken_record {
         Some(record) => StoreAppState::Broken(record),

@@ -1,0 +1,58 @@
+# fast-window 静态密钥扫描最小配置。
+#
+# 显式继承 gitleaks 官方默认规则集：源码、测试与全量历史都复用上游维护的
+# 高置信度规则，不自定义规则掩盖真实凭据。白名单只做两件事：
+#   1. 排除可重建的非源码产物与锁文件；
+#   2. 放行已人工审计确认的历史合成测试字面量/退役产物（逐条注明原因）。
+# 测试目录永不整体放行：tests/、scripts/tests/、src/contracts/ 仍在默认规则下扫描。
+
+[extend]
+useDefault = true
+
+# 通用路径白名单：构建、依赖、缓存与运行时产物。
+[[allowlists]]
+description = "仅排除非源码的构建/依赖/缓存/运行时目录与包管理锁文件"
+
+paths = [
+  # pnpm / npm 依赖安装目录：第三方包自带的示例凭据不属于本仓源码。
+  '''(^|[\\/])node_modules[\\/]''',
+  # 前端构建产物目录。
+  '''(^|[\\/])dist[\\/]''',
+  '''(^|[\\/])dist-ssr[\\/]''',
+  # 双 Rust crate 编译输出目录。
+  '''(^|[\\/])src-tauri[\\/]target[\\/]''',
+  '''(^|[\\/])FW-dev-cli[\\/]target[\\/]''',
+  # 本地临时工作目录。
+  '''(^|[\\/])\.tmp[\\/]''',
+  # 包管理锁文件：内容为公开的依赖解析结果与完整性哈希，不是凭据。
+  '''(^|[\\/])pnpm-lock\.yaml$''',
+  '''(^|[\\/])Cargo\.lock$''',
+  # 本机运行期数据与 WebView2 缓存，不属于源码（均为 gitignore 路径）。
+  '''(^|[\\/])data[\\/]''',
+  '''(^|[\\/])webview2[\\/]''',
+]
+
+# 已人工审计确认的历史合成测试字面量：宿主能力令牌脱敏函数的单元测试输入。
+# 该值仅用于验证“前后各保留 6 位、中间省略号”的脱敏输出，不是真实凭据。
+[[allowlists]]
+description = "src-tauri/src/host_actions/mod.rs 中脱敏函数的合成测试输入"
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = ['''(^|[\\/])src-tauri[\\/]src[\\/]host_actions[\\/]mod\.rs$''']
+regexes = ['''^(abcdef0123456789abcd|abcdef012345)$''']
+
+# 历史已外移文件：apps/hypercortex/backend-go/access_test.go 在提交 d0781a50
+# 中使用确定性合成的 64 位十六进制测试密钥（服务运行期生成，不是真实凭据）。
+# 该文件已随 hypercortex 外移，精确限定历史路径，不整目录放行。
+[[allowlists]]
+description = "历史提交 d0781a50 中 apps/hypercortex/backend-go/access_test.go 的合成测试密钥"
+paths = ['''(^|[\\/])apps[\\/]hypercortex[\\/]backend-go[\\/]access_test\.go$''']
+
+# 已退役的旧版插件压缩产物：由历史插件源码构建生成，不再参与构建；
+# 其中包含旧调试阶段的占位串，不属于现役源码。
+[[allowlists]]
+description = "已退役旧版插件压缩产物与历史兼容桥接文件"
+paths = [
+  '''plugins/.+/index\.js$''',
+  '''plugins/ai-chat/src/bridge/tauriCompat\.ts$''',
+]

@@ -204,7 +204,6 @@ function App() {
     loadAppCapabilitySelections()
     loadBrowseLayout()
     wallpaperCtx.load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -367,10 +366,13 @@ function App() {
     })()
 
     return () => {
-      try { window.removeEventListener('fast-window:activate-plugin', onDomActivate as any) } catch {}
+      try {
+        window.removeEventListener('fast-window:activate-plugin', onDomActivate as any)
+      } catch {
+        // 监听器注册失败时无需移除；保留清理路径以覆盖成功注册的场景
+      }
       if (unlisten) unlisten()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Toast from DOM event
@@ -820,7 +822,11 @@ function App() {
     setDraggingId(pluginId)
     setDragOverId(pluginId)
     setDragOverAfter(false)
-    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch {}
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    } catch {
+      // 部分 WebView 不支持指针捕获；拖拽仍按普通事件链继续
+    }
     e.preventDefault()
   }, [reorderMode])
 

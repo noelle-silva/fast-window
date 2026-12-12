@@ -21,7 +21,7 @@ pub(crate) fn send_control_json(
     let body = body_value.to_string();
     let request = format!(
         "POST /control HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nX-FW-Control-Token: {}\r\nConnection: close\r\n\r\n{}",
-        body.as_bytes().len(),
+        body.len(),
         endpoint.token,
         body,
     );

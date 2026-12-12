@@ -238,7 +238,7 @@ pub(crate) fn plugin_files_write_text(
     let overwrite = req.overwrite.unwrap_or(false);
     let (_root_c, full) = crate::resolve_write_path_in_scope(&app, &plugin_id, &scope, &req.path)?;
 
-    if req.text.as_bytes().len() > MAX_TEXT_BYTES {
+    if req.text.len() > MAX_TEXT_BYTES {
         return Err("文本过大".to_string());
     }
 
@@ -296,8 +296,8 @@ pub(crate) fn plugin_files_thumbnail(
         return Err("文件不存在".to_string());
     }
 
-    let w = req.width.unwrap_or(320).max(16).min(1024);
-    let h = req.height.unwrap_or(180).max(16).min(1024);
+    let w = req.width.unwrap_or(320).clamp(16, 1024);
+    let h = req.height.unwrap_or(180).clamp(16, 1024);
     crate::thumbnails::file_thumbnail_png_data_url(&full_c, w, h)
 }
 

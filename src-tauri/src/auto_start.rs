@@ -24,8 +24,7 @@ fn current_exe_command() -> Result<String, String> {
 
 fn split_command(cmd: &str) -> (String, String) {
     let s = cmd.trim();
-    if s.starts_with('"') {
-        let rest = &s[1..];
+    if let Some(rest) = s.strip_prefix('"') {
         if let Some(end) = rest.find('"') {
             let exe = rest[..end].to_string();
             let args = rest[end + 1..].trim().to_string();

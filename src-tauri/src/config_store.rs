@@ -30,7 +30,7 @@ fn read_app_config_map_unlocked(app: &tauri::AppHandle) -> Map<String, Value> {
         return map;
     }
     let legacy = app_config_legacy_path(app);
-    read_json_map_opt(&legacy).unwrap_or_else(Map::new)
+    read_json_map_opt(&legacy).unwrap_or_default()
 }
 
 fn write_app_config_map_unlocked(

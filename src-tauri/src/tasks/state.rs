@@ -38,7 +38,7 @@ pub(crate) fn trim_task_records(tasks: &mut HashMap<String, TaskRecord>) {
         .filter(|(_, rec)| is_task_finished(rec.status))
         .map(|(id, rec)| (id.clone(), rec.updated_at_ms))
         .collect();
-    all.sort_by(|a, b| b.1.cmp(&a.1));
+    all.sort_by_key(|entry| std::cmp::Reverse(entry.1));
     for (idx, (id, _)) in all.into_iter().enumerate() {
         if idx < TASKS_RETENTION_LIMIT {
             continue;
@@ -56,7 +56,7 @@ pub(crate) fn trim_plugin_task_records(tasks: &mut HashMap<String, TaskRecord>, 
     if plugin_items.len() <= TASKS_PER_PLUGIN_LIMIT {
         return;
     }
-    plugin_items.sort_by(|a, b| b.1.cmp(&a.1));
+    plugin_items.sort_by_key(|entry| std::cmp::Reverse(entry.1));
     for (idx, (id, _)) in plugin_items.into_iter().enumerate() {
         if idx < TASKS_PER_PLUGIN_LIMIT {
             continue;

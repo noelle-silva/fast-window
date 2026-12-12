@@ -1,0 +1,14 @@
+{
+  "$comment": "fast-window 动作清单（eucli-run.json）：只登记只读检查与测试验证原子，不声明发版、推送或修改源码的动作。底层原子可单独直调，上层薄封装只按动作名引用编排。",
+  "actions": {
+    "atom-static-lint": "node .dev-tools/general-verification-tools/verify-static-lint/run.mjs",
+    "atom-secret-scan": "node .dev-tools/general-verification-tools/verify-secret-scan/run.mjs",
+    "atom-version-check": "node scripts/bump-host-version.mjs --check",
+    "atom-test-scripts": "pnpm run test:scripts",
+    "atom-test-unit": "pnpm run test:unit",
+    "atom-test-rust": "node .dev-tools/general-verification-tools/verify-static-lint/run.mjs --rust-test",
+    "atom-test-secret-scan": "node --test \".dev-tools/general-verification-tools/verify-secret-scan/**/*.test.mjs\"",
+    "verify-static": "node scripts/run-eucli-actions.mjs atom-static-lint atom-secret-scan atom-version-check",
+    "verify-unit": "node scripts/run-eucli-actions.mjs atom-test-scripts atom-test-unit atom-test-rust atom-test-secret-scan"
+  }
+}
