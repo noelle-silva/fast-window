@@ -498,19 +498,30 @@ mod platform {
         value.encode_wide().chain(Some(0)).collect()
     }
 
+    fn is_stripped_child_env_key(key: &str) -> bool {
+        key.eq_ignore_ascii_case(crate::launch_config::WEBVIEW2_USER_DATA_FOLDER_ENV)
+    }
+
     fn build_environment_block(extra_envs: &[(String, String)]) -> Option<Vec<u16>> {
-        if extra_envs.is_empty() {
+        let parent_vars: Vec<(String, String)> = std::env::vars().collect();
+        let has_stripped = parent_vars.iter().any(|(k, _)| is_stripped_child_env_key(k));
+        if extra_envs.is_empty() && !has_stripped {
             return None;
         }
-        let mut vars = std::collections::HashMap::new();
-        for (k, v) in std::env::vars() {
-            vars.insert(k, v);
+        // Windows 环境变量名大小写不敏感，且 CreateProcessW 要求按大小写不敏感排序。
+        let mut vars: std::collections::BTreeMap<String, (String, String)> =
+            std::collections::BTreeMap::new();
+        for (k, v) in parent_vars {
+            if is_stripped_child_env_key(&k) {
+                continue;
+            }
+            vars.insert(k.to_ascii_lowercase(), (k, v));
         }
         for (k, v) in extra_envs {
-            vars.insert(k.clone(), v.clone());
+            vars.insert(k.to_ascii_lowercase(), (k.clone(), v.clone()));
         }
         let mut block: Vec<u16> = Vec::new();
-        for (k, v) in &vars {
+        for (_, (k, v)) in vars {
             let entry = format!("{k}={v}");
             block.extend(OsStr::new(&entry).encode_wide());
             block.push(0);
@@ -569,6 +580,7 @@ mod platform {
         cmd.stdin(std::process::Stdio::null());
         cmd.stdout(pipe_to_stdio(command.stdout));
         cmd.stderr(pipe_to_stdio(command.stderr));
+        cmd.env_remove(crate::launch_config::WEBVIEW2_USER_DATA_FOLDER_ENV);
         for (k, v) in &command.envs {
             cmd.env(k, v);
         }
@@ -611,5 +623,50 @@ mod tests {
 
             let _ = child.start_kill();
         });
+    }
+
+    #[test]
+    fn strips_webview2_user_data_folder_from_managed_child_env() {
+        let _guard = crate::launch_config::webview_env_test_lock()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let env_key = crate::launch_config::WEBVIEW2_USER_DATA_FOLDER_ENV;
+        let prev = std::env::var_os(env_key);
+        std::env::set_var(env_key, r"C:\fw-test-poison-webview2");
+
+        let cases: &[Vec<(String, String)>] = &[
+            Vec::new(),
+            vec![("FW_CHILD_PROBE".to_string(), "1".to_string())],
+        ];
+        for extra_envs in cases {
+            tauri::async_runtime::block_on(async {
+                let command = ManagedAppCommand::new(r"C:\Windows\System32\cmd.exe")
+                    .args(vec![
+                        "/C".to_string(),
+                        "if defined WEBVIEW2_USER_DATA_FOLDER (echo LEAKED) else (echo CLEAN)"
+                            .to_string(),
+                    ])
+                    .stdout(ManagedAppPipe::Piped)
+                    .envs(extra_envs.clone());
+                let mut child = ManagedAppChild::spawn(command).expect("启动测试进程失败");
+                let stdout = child.stdout().expect("stdout 管道应可用");
+
+                let line = BufReader::new(stdout)
+                    .lines()
+                    .next_line()
+                    .await
+                    .expect("读取 stdout 失败")
+                    .expect("stdout 应有一行输出");
+                assert_eq!(line.trim(), "CLEAN", "子应用不得继承 WEBVIEW2_USER_DATA_FOLDER");
+
+                let _ = child.start_kill();
+            });
+        }
+
+        if let Some(value) = prev {
+            std::env::set_var(env_key, value);
+        } else {
+            std::env::remove_var(env_key);
+        }
     }
 }

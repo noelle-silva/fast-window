@@ -181,6 +181,24 @@ pub(crate) fn builder_base() -> tauri::Builder<tauri::Wry> {
         .plugin(tauri_plugin_store::Builder::new().build())
 }
 
+/// 用配置里的 main 窗口定义创建主窗口，并按窗口附加便携 WebView2 数据目录。
+fn create_main_window(app: &tauri::AppHandle) -> Result<tauri::WebviewWindow, String> {
+    let window_config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|config| config.label == "main")
+        .cloned()
+        .ok_or_else(|| "配置中缺少 main 窗口".to_string())?;
+    let mut builder = tauri::WebviewWindowBuilder::from_config(app, &window_config)
+        .map_err(|e| format!("构建主窗口失败: {e}"))?;
+    if let Some(data_directory) = crate::launch_config::prepared_webview_data_dir() {
+        builder = builder.data_directory(data_directory.to_path_buf());
+    }
+    builder.build().map_err(|e| format!("创建主窗口失败: {e}"))
+}
+
 pub(crate) fn builder_tail(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder
         .setup(|app| {
@@ -202,6 +220,10 @@ pub(crate) fn builder_tail(builder: tauri::Builder<tauri::Wry>) -> tauri::Builde
 
             // 宿主数据迁移必须早于任何宿主配置读取，避免启动阶段用旧位置/默认值初始化状态。
             let _ = migrations::migrate_host_files_into_app_dir(app.handle());
+
+            // 主窗口通过 data_directory 按窗口绑定便携 WebView2 目录，不再设置进程级
+            // WEBVIEW2_USER_DATA_FOLDER，避免覆盖 Dev 控制台或被子应用继承。
+            create_main_window(app.handle()).map_err(std::io::Error::other)?;
 
             // dev 控制台：本地脚本入口。正式宿主 is_dev_profile 恒为 false，不会监听该端口。
             //

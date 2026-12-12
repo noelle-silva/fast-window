@@ -88,12 +88,15 @@ async function main() {
     devConsolePort,
   })
 
-  const launchInfoPath = path.join(appDir, LAUNCH_INFO_FILE)
+  const launchInfoPath = path.join(tempDir, 'host-app', 'launch-info.json')
+  const poisonWebviewDir = path.join(tempDir, 'poison-webview2-env')
   const child = spawn(hostBinary, [], {
     cwd: appDir,
     env: {
       ...process.env,
       FAST_WINDOW_HOST_PROFILE: 'dev',
+      // 故意注入污染的 WEBVIEW2_USER_DATA_FOLDER，验证宿主会清除继承值并按窗口使用 dataDir/webview2。
+      WEBVIEW2_USER_DATA_FOLDER: poisonWebviewDir,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${cdpPort}`,
     },
     stdio: 'inherit',
@@ -108,6 +111,7 @@ async function main() {
     sourceBinary,
     dataDir,
     tempDir,
+    poisonWebviewDir,
     cdpPort,
     devConsolePort,
     startedAt: new Date().toISOString(),

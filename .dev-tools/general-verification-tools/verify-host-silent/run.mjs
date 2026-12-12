@@ -270,6 +270,16 @@ async function verifyInsideLease(startedAt) {
     if (!webviewOnLease) {
       throw new VerificationError('没有 WebView2 进程使用租约数据目录')
     }
+    if (launchInfo.poisonWebviewDir) {
+      const poisonText = normalizeText(launchInfo.poisonWebviewDir)
+      const hijacked = webviews.some(entry => normalizeText(entry.commandLine).includes(poisonText))
+      if (hijacked) {
+        throw new VerificationError(`宿主 WebView2 被外部 WEBVIEW2_USER_DATA_FOLDER 劫持：${launchInfo.poisonWebviewDir}`)
+      }
+      if (fs.existsSync(launchInfo.poisonWebviewDir)) {
+        throw new VerificationError(`污染目录不应被创建：${launchInfo.poisonWebviewDir}`)
+      }
+    }
     pass('process tree isolated', `processes=${tree.length} webview2=${webviews.length}`)
     report.processTree = tree
     report.steps.push({ step: 'process-tree', status: 'pass' })
