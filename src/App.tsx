@@ -15,7 +15,6 @@ import StorefrontRoundedIcon from '@mui/icons-material/StorefrontRounded'
 import SettingsView from './components/SettingsView'
 import AppStoreView from './components/AppStoreView'
 import AppBackgroundPage from './components/AppBackgroundPage'
-import CapabilityRegistryPage from './components/CapabilityRegistryPage'
 import ImportPluginDialog from './components/ImportPluginDialog'
 import BrowserBarWindow from './components/BrowserBarWindow'
 import { hostButtonSx, hostTextFieldSx } from './components/hostUiStyles'
@@ -29,10 +28,7 @@ import PluginContextMenu, { type ContextMenuAction } from './PluginContextMenu'
 import AppActivationView from './apps/AppActivationView'
 import AppDetailDialog from './apps/AppDetailDialog'
 import { useRegisteredApps } from './apps/useRegisteredApps'
-import { getAppStatuses, launchApp, openAppFolder, restartApp, type AppLaunchOptions } from './apps/appLauncher'
-import { activateAppCapability } from './apps/appCapabilityActivation'
-import { getAppCapabilityEnvVars } from './apps/appCapabilities'
-import { useAppCapabilitySelections } from './apps/appCapabilitySelections'
+import { getAppStatuses, launchApp, openAppFolder, restartApp } from './apps/appLauncher'
 import {
   appStopConfirmLabel,
   appStopDialogDescription,
@@ -47,7 +43,7 @@ import {
   parseRegisteredAppListItemId,
   registeredAppFromListItem,
 } from './apps/listItems'
-import type { AppRegistrationEditRequest, AppStatus, RegisteredApp, RegisteredAppCapabilitySelection, RegisteredAppShortcut } from './apps/types'
+import type { AppRegistrationEditRequest, AppStatus, RegisteredApp, RegisteredAppShortcut } from './apps/types'
 import { usePlugins } from './usePlugins'
 import { useWallpaper } from './useWallpaper'
 import { useHostHomeRefresh } from './host/useHostHomeRefresh'
@@ -59,7 +55,7 @@ import { movePluginById } from './utils'
 import { readIconImageDataUrl, type IconImageSource } from './iconImageInput'
 import { HostAppearanceProvider, useHostAppearanceValue } from './components/hostAppearance'
 
-type HostPageId = 'settings' | 'store' | 'appBackground' | 'capabilityRegistry'
+type HostPageId = 'settings' | 'store' | 'appBackground'
 
 type IconContextMenuHandlers = {
   chooseImage: () => void
@@ -84,13 +80,6 @@ function buildIconContextMenuAction(handlers: IconContextMenuHandlers): ContextM
       },
     ],
   }
-}
-
-const QUICK_BAR_APP_ID = 'quick-bar'
-
-async function launchOptionsForApp(app: RegisteredApp): Promise<AppLaunchOptions | undefined> {
-  if (app.id !== QUICK_BAR_APP_ID) return undefined
-  return { extraEnvs: await getAppCapabilityEnvVars() }
 }
 
 function App() {
@@ -121,14 +110,6 @@ function App() {
   // Registered Apps (v5)
   const registeredAppsCtx = useRegisteredApps()
   const { apps: registeredApps, load: loadRegisteredApps, add: addRegisteredApp, replace: replaceRegisteredApp, remove: removeRegisteredApp, update: updateRegisteredApp } = registeredAppsCtx
-  const appCapabilitySelectionsCtx = useAppCapabilitySelections()
-  const {
-    selections: appCapabilitySelections,
-    load: loadAppCapabilitySelections,
-    upsert: upsertAppCapabilitySelection,
-    update: updateAppCapabilitySelection,
-    remove: removeAppCapabilitySelection,
-  } = appCapabilitySelectionsCtx
   const [registeredAppStatuses, setRegisteredAppStatuses] = useState<Record<string, AppStatus>>({})
   const [appVersion, setAppVersion] = useState('')
   const [hostUpdatePromptDismissed, setHostUpdatePromptDismissed] = useState(false)
@@ -136,8 +117,8 @@ function App() {
   const { state: hostUpdateState, check: checkHostUpdate } = useHostUpdateCheck(appVersion)
 
   const registeredAppPlugins: Plugin[] = useMemo(() => {
-    return buildRegisteredAppListItems(registeredApps, registeredAppStatuses, appCapabilitySelections)
-  }, [appCapabilitySelections, registeredApps, registeredAppStatuses])
+    return buildRegisteredAppListItems(registeredApps, registeredAppStatuses)
+  }, [registeredApps, registeredAppStatuses])
 
   const homeItems: Plugin[] = useMemo(() => {
     return [...registeredAppPlugins, ...plugins]
@@ -201,7 +182,6 @@ function App() {
     })
     loadPlugins()
     loadRegisteredApps()
-    loadAppCapabilitySelections()
     loadBrowseLayout()
     wallpaperCtx.load()
   }, [])
@@ -404,8 +384,7 @@ function App() {
 
   const activateRegisteredAppShortcut = useCallback(async (app: RegisteredApp, shortcut: RegisteredAppShortcut) => {
     try {
-      const launchOptions = await launchOptionsForApp(app)
-      await launchApp(app, 'show', shortcut.id, launchOptions)
+      await launchApp(app, 'show', shortcut.id)
     } catch (error: any) {
       console.warn('[app] shortcut activation failed:', error)
       showToast(String(error?.message || error || '打开快捷入口失败'))
@@ -414,23 +393,9 @@ function App() {
     }
   }, [refreshCurrentAppStatuses, showToast])
 
-  const activateRegisteredAppCapability = useCallback(async (app: RegisteredApp, capability: RegisteredAppCapabilitySelection) => {
-    try {
-      const launchOptions = await launchOptionsForApp(app)
-      const message = await activateAppCapability({ app, capability, query, launchOptions })
-      showToast(message)
-    } catch (error: any) {
-      console.warn('[app] capability activation failed:', error)
-      showToast(String(error?.message || error || '能力调用失败'))
-    } finally {
-      window.setTimeout(() => void refreshCurrentAppStatuses(), 500)
-    }
-  }, [query, refreshCurrentAppStatuses, showToast])
-
   const launchRegisteredApp = useCallback(async (app: RegisteredApp) => {
     try {
-      const launchOptions = await launchOptionsForApp(app)
-      await launchApp(app, 'show', undefined, launchOptions)
+      await launchApp(app, 'show')
     } catch (error: any) {
       console.warn('[app] launch failed:', error)
       // 窗口应用维持原有静默失败行为，服务应用需要把"已在运行"等状态提示给用户
@@ -458,20 +423,6 @@ function App() {
       }
       return
     }
-    if (selection.type === 'appCapability') {
-      const app = registeredApps.find(app => app.id === selection.appId)
-      if (app) {
-        const capability = appCapabilitySelections.find(item => item.appId === selection.appId && item.capabilityId === selection.capabilityId)
-        if (!capability) {
-          showToast(`能力不存在：${selection.capabilityId}`)
-          return
-        }
-        void activateRegisteredAppCapability(app, capability).catch(error => {
-          showToast(String(error?.message || error || '调用能力失败'))
-        })
-      }
-      return
-    }
     if (selection.type === 'app') {
       const app = registeredApps.find(app => app.id === selection.appId)
       if (app) {
@@ -481,7 +432,7 @@ function App() {
     }
     setActiveHostPage(null)
     setActivePlugin(plugin)
-  }, [activateRegisteredAppCapability, activateRegisteredAppShortcut, appCapabilitySelections, launchRegisteredApp, registeredApps, refreshRegisteredAppStatuses, showToast])
+  }, [activateRegisteredAppShortcut, launchRegisteredApp, registeredApps, showToast])
 
   const registeredAppFromMenuItem = useCallback((plugin: Plugin): RegisteredApp | null => {
     return registeredAppFromListItem(registeredApps, plugin.id)
@@ -535,11 +486,6 @@ function App() {
         showToast(updated ? '快捷入口图标已更新' : '快捷入口不存在，未更改图标')
         return
       }
-      if (selection.type === 'appCapability') {
-        await updateAppCapabilitySelection(app.id, selection.capabilityId, { icon: dataUrl })
-        showToast('能力图标已更新')
-        return
-      }
       await updateRegisteredApp(app.id, { icon: dataUrl })
       showToast('应用图标已更新')
     } catch (error: any) {
@@ -547,7 +493,7 @@ function App() {
       const msg = typeof error === 'string' ? error : typeof error?.message === 'string' ? error.message : ''
       showToast(msg ? `更改图标失败：${msg}` : '更改图标失败')
     }
-  }, [changePluginIcon, pluginMenu?.plugin, registeredAppFromMenuItem, showToast, updateAppCapabilitySelection, updateRegisteredApp, updateRegisteredAppShortcut])
+  }, [changePluginIcon, pluginMenu?.plugin, registeredAppFromMenuItem, showToast, updateRegisteredApp, updateRegisteredAppShortcut])
 
   const resetMenuItemIcon = useCallback(async () => {
     const plugin = pluginMenu?.plugin
@@ -568,11 +514,6 @@ function App() {
         showToast(updated ? '快捷入口图标已恢复为跟随应用' : '快捷入口不存在，未恢复图标')
         return
       }
-      if (selection.type === 'appCapability') {
-        await updateAppCapabilitySelection(app.id, selection.capabilityId, { icon: undefined })
-        showToast('能力图标已恢复为跟随应用')
-        return
-      }
       const icon = await invoke<string>('app_icon_data_url', { exePath: app.path }).catch(() => '')
       await updateRegisteredApp(app.id, { icon })
       showToast('应用图标已恢复默认')
@@ -580,7 +521,7 @@ function App() {
       console.error('Failed to reset registered app icon:', error)
       showToast('恢复默认图标失败（详情见控制台）')
     }
-  }, [pluginMenu?.plugin, registeredAppFromMenuItem, resetPluginIcon, showToast, updateAppCapabilitySelection, updateRegisteredApp, updateRegisteredAppShortcut])
+  }, [pluginMenu?.plugin, registeredAppFromMenuItem, resetPluginIcon, showToast, updateRegisteredApp, updateRegisteredAppShortcut])
 
   const removeRegisteredAppShortcutFromMenu = useCallback(async (app: RegisteredApp, shortcutId: string) => {
     const shortcut = app.commands.find(command => command.id === shortcutId)
@@ -595,15 +536,6 @@ function App() {
       showToast(String(error?.message || error || '移除快捷入口失败'))
     }
   }, [showToast, updateRegisteredApp])
-
-  const removeRegisteredAppCapabilityFromMenu = useCallback(async (app: RegisteredApp, capabilityId: string) => {
-    try {
-      await removeAppCapabilitySelection(app.id, capabilityId)
-      showToast('已从主页移除能力')
-    } catch (error: any) {
-      showToast(String(error?.message || error || '移除能力失败'))
-    }
-  }, [removeAppCapabilitySelection, showToast])
 
   const closePluginUninstallDialog = useCallback(() => {
     if (uninstallingPluginId) return
@@ -661,8 +593,7 @@ function App() {
 
   const restartRegisteredAppFromMenu = useCallback(async (app: RegisteredApp) => {
     try {
-      const launchOptions = await launchOptionsForApp(app)
-      await restartApp(app, 'show', launchOptions)
+      await restartApp(app)
       showToast(`已重启：${app.name}`)
       window.setTimeout(() => void refreshCurrentAppStatuses(), 500)
     } catch (error: any) {
@@ -689,17 +620,12 @@ function App() {
     const selectedShortcut = app && selection.type === 'appShortcut'
       ? app.commands.find(shortcut => shortcut.id === selection.shortcutId)
       : null
-    const selectedCapability = selection.type === 'appCapability'
-      ? appCapabilitySelections.find(item => item.appId === selection.appId && item.capabilityId === selection.capabilityId) ?? null
-      : null
-    const selectedEntryIcon = selectedShortcut?.icon ?? selectedCapability?.icon
-    const selectedEntryUsesAppIcon = selection.type === 'appShortcut' || selection.type === 'appCapability'
     const iconAction = buildIconContextMenuAction({
       chooseImage: () => void changeMenuItemIcon('file'),
       pasteImage: () => void changeMenuItemIcon('clipboard'),
       resetDefault: () => void resetMenuItemIcon(),
-      resetDefaultLabel: selectedEntryUsesAppIcon ? '恢复为跟随 App 图标' : undefined,
-      resetDefaultDisabled: selectedEntryUsesAppIcon ? !selectedEntryIcon : undefined,
+      resetDefaultLabel: selectedShortcut ? '恢复为跟随 App 图标' : undefined,
+      resetDefaultDisabled: selectedShortcut ? !selectedShortcut.icon : undefined,
     })
     const commonActions: ContextMenuAction[] = [
       detailAction,
@@ -714,15 +640,6 @@ function App() {
             label: '从主页移除此快捷入口',
             color: 'error',
             onSelect: () => void removeRegisteredAppShortcutFromMenu(app, selection.shortcutId),
-          },
-        ]
-        : selection.type === 'appCapability'
-        ? [
-          {
-            id: 'remove-app-capability-entry',
-            label: '从主页移除此能力',
-            color: 'error',
-            onSelect: () => void removeRegisteredAppCapabilityFromMenu(app, selection.capabilityId),
           },
         ]
         : []
@@ -753,7 +670,7 @@ function App() {
       },
       ...commonActions,
     ]
-  }, [appCapabilitySelections, changeMenuItemIcon, loading, openRegisteredAppFolderFromMenu, pluginMenu?.plugin, refreshingId, refreshPlugin, registeredAppFromMenuItem, removeRegisteredAppCapabilityFromMenu, removeRegisteredAppShortcutFromMenu, requestAppRegistrationEdit, requestPluginUninstall, resetMenuItemIcon, restartRegisteredAppFromMenu, uninstallingPluginId])
+  }, [changeMenuItemIcon, loading, openRegisteredAppFolderFromMenu, pluginMenu?.plugin, refreshingId, refreshPlugin, registeredAppFromMenuItem, removeRegisteredAppShortcutFromMenu, requestAppRegistrationEdit, requestPluginUninstall, resetMenuItemIcon, restartRegisteredAppFromMenu, uninstallingPluginId])
 
   const handleShellKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -968,19 +885,6 @@ function App() {
       return <AppBackgroundPage onBack={closeActiveView} apps={registeredApps} />
     }
 
-    if (page === 'capabilityRegistry') {
-      return (
-        <CapabilityRegistryPage
-          onBack={closeActiveView}
-          apps={registeredApps}
-          selections={appCapabilitySelections}
-          onSelect={upsertAppCapabilitySelection}
-          onUpdateSelection={updateAppCapabilitySelection}
-          onRemove={removeAppCapabilitySelection}
-        />
-      )
-    }
-
     return null
   }
 
@@ -1074,7 +978,6 @@ function App() {
             onSettings={reorderMode ? undefined : () => openHostPage('settings')}
             onStore={reorderMode ? undefined : () => openHostPage('store')}
             onAppBackground={reorderMode ? undefined : () => openHostPage('appBackground')}
-            onCapabilityRegistry={reorderMode ? undefined : () => openHostPage('capabilityRegistry')}
             hostUpdateVersion={hostUpdatePrompt?.version}
             onDismissHostUpdate={hostUpdatePrompt ? () => setHostUpdatePromptDismissed(true) : undefined}
           />

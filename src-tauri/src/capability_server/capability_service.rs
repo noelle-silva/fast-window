@@ -5,9 +5,9 @@ use tauri::AppHandle;
 
 use super::{CapabilityHttpResponse, CapabilityRequestContext, CapabilityRequestHandler};
 use crate::app_capabilities::{
-    app_capability_invoke_inner_with_options, app_capability_query_options_inner_with_options,
-    describe_app_capabilities, AppCapabilityError, AppCapabilityExecutionOptions,
-    AppCapabilityInvokeRequest, AppCapabilityLaunchPolicy, AppCapabilityOptionsRequest,
+    describe_app_capabilities, invoke_app_capability, query_app_capability_options,
+    AppCapabilityError, AppCapabilityExecutionOptions, AppCapabilityInvokeRequest,
+    AppCapabilityLaunchPolicy, AppCapabilityOptionsRequest,
 };
 use crate::app_lifecycle::manager::{
     AppLaunchOptions, AppLifecycleManager, RegisteredAppLaunchConfig,
@@ -56,7 +56,7 @@ impl CapabilityService {
             }
         };
 
-        match tauri::async_runtime::block_on(app_capability_invoke_inner_with_options(
+        match tauri::async_runtime::block_on(invoke_app_capability(
             self.app.clone(),
             self.lifecycle.clone(),
             request,
@@ -82,7 +82,7 @@ impl CapabilityService {
             }
         };
 
-        match tauri::async_runtime::block_on(app_capability_query_options_inner_with_options(
+        match tauri::async_runtime::block_on(query_app_capability_options(
             self.app.clone(),
             self.lifecycle.clone(),
             request,

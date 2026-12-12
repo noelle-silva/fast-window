@@ -1,23 +1,13 @@
 import type { ComponentType } from 'react'
-import type { Plugin, PluginIconBadge } from '../constants'
-import type { AppStatus, RegisteredApp, RegisteredAppCapabilitySelection } from './types'
+import type { Plugin } from '../constants'
+import type { AppStatus, RegisteredApp } from './types'
 
 const REGISTERED_APP_ITEM_PREFIX = 'app:'
 const REGISTERED_APP_SHORTCUT_ITEM_PREFIX = 'app-shortcut:'
-const REGISTERED_APP_CAPABILITY_ITEM_PREFIX = 'app-capability:'
-const REGISTERED_APP_SHORTCUT_ICON_BADGE: PluginIconBadge = {
-  kind: 'shortcut-command',
-  label: '快捷入口',
-}
-const REGISTERED_APP_CAPABILITY_ICON_BADGE: PluginIconBadge = {
-  kind: 'app-capability',
-  label: '能力',
-}
 
 export type RegisteredAppListSelection =
   | { type: 'app'; appId: string }
   | { type: 'appShortcut'; appId: string; shortcutId: string }
-  | { type: 'appCapability'; appId: string; capabilityId: string }
   | { type: 'plugin' }
 
 const NullRegisteredAppView: ComponentType<{ onBack: () => void }> = () => null
@@ -30,10 +20,6 @@ export function registeredAppShortcutListItemId(appId: string, shortcutId: strin
   return `${REGISTERED_APP_SHORTCUT_ITEM_PREFIX}${appId}:${shortcutId}`
 }
 
-export function registeredAppCapabilityListItemId(appId: string, capabilityId: string) {
-  return `${REGISTERED_APP_CAPABILITY_ITEM_PREFIX}${appId}:${capabilityId}`
-}
-
 export function parseRegisteredAppListItemId(itemId: string): RegisteredAppListSelection {
   if (itemId.startsWith(REGISTERED_APP_SHORTCUT_ITEM_PREFIX)) {
     const rest = itemId.slice(REGISTERED_APP_SHORTCUT_ITEM_PREFIX.length)
@@ -43,18 +29,6 @@ export function parseRegisteredAppListItemId(itemId: string): RegisteredAppListS
         type: 'appShortcut',
         appId: rest.slice(0, separator),
         shortcutId: rest.slice(separator + 1),
-      }
-    }
-  }
-
-  if (itemId.startsWith(REGISTERED_APP_CAPABILITY_ITEM_PREFIX)) {
-    const rest = itemId.slice(REGISTERED_APP_CAPABILITY_ITEM_PREFIX.length)
-    const separator = rest.indexOf(':')
-    if (separator > 0 && separator < rest.length - 1) {
-      return {
-        type: 'appCapability',
-        appId: rest.slice(0, separator),
-        capabilityId: rest.slice(separator + 1),
       }
     }
   }
@@ -75,10 +49,10 @@ export function registeredAppFromListItem(apps: RegisteredApp[], itemId: string)
 export function buildRegisteredAppListItems(
   apps: RegisteredApp[],
   statuses: Record<string, AppStatus>,
-  capabilitySelections: RegisteredAppCapabilitySelection[] = [],
 ): Plugin[] {
   return apps.flatMap(app => {
     const icon = app.icon || app.name[0] || 'A'
+    const appStatus = { type: 'registered-app', running: statuses[app.id]?.running === true } as const
     const appItem: Plugin = {
       id: registeredAppListItemId(app.id),
       name: app.name,
@@ -87,10 +61,7 @@ export function buildRegisteredAppListItems(
       keyword: app.id,
       disabled: false,
       component: NullRegisteredAppView,
-      appStatus: {
-        type: 'registered-app',
-        running: statuses[app.id]?.running === true,
-      },
+      appStatus,
     }
 
     const shortcutItems: Plugin[] = (app.commands || []).map(shortcut => ({
@@ -101,30 +72,10 @@ export function buildRegisteredAppListItems(
       keyword: `${app.id} ${shortcut.id} ${shortcut.title}`,
       disabled: false,
       component: NullRegisteredAppView,
-      iconBadge: REGISTERED_APP_SHORTCUT_ICON_BADGE,
-      appStatus: {
-        type: 'registered-app',
-        running: statuses[app.id]?.running === true,
-      },
+      iconBadge: 'shortcut-command',
+      appStatus,
     }))
 
-    const capabilityItems: Plugin[] = capabilitySelections
-      .filter(capability => capability.appId === app.id)
-      .map(capability => ({
-        id: registeredAppCapabilityListItemId(app.id, capability.capabilityId),
-        name: capability.title,
-        description: `${app.name} · 能力`,
-        icon: capability.icon || icon,
-        keyword: `${app.id} ${capability.capabilityId} ${capability.title}`,
-        disabled: false,
-        component: NullRegisteredAppView,
-        iconBadge: REGISTERED_APP_CAPABILITY_ICON_BADGE,
-        appStatus: {
-          type: 'registered-app',
-          running: statuses[app.id]?.running === true,
-        },
-      }))
-
-    return [appItem, ...shortcutItems, ...capabilityItems]
+    return [appItem, ...shortcutItems]
   })
 }

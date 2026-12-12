@@ -10,7 +10,7 @@
  *
  * 内层（--managed）：
  *   用无头 Chromium/Edge 经原生 CDP 验证宿主现役界面链路：
- *   主页挂载与搜索过滤 → 设置/外观/应用注册 → 应用商店 → 能力登记簿；
+ *   主页应用与快捷入口搜索 → 设置/外观/应用注册 → 应用商店；
  *   全程采集 console.error 与未捕获 pageerror，必须为 0。
  *
  * 纯 Node ESM，零第三方依赖。
@@ -135,8 +135,11 @@ async function verifyInsideLease(startedAt) {
       throw new VerificationError(`主页未展示预期的已注册应用：${initialText.slice(0, 400)}`)
     }
     const initialItems = await countBySelector(connection, '[data-plugin-id]')
-    if (initialItems < 3) {
-      throw new VerificationError(`主页应用条目数量不足：${initialItems}`)
+    if (initialItems !== 3) {
+      throw new VerificationError(`主页应仅展示两个应用和一个快捷入口，实际有 ${initialItems} 项`)
+    }
+    if (await countBySelector(connection, '[aria-label="能力登记簿"], [data-plugin-id^="app-capability:"]')) {
+      throw new VerificationError('主页仍显示宿主能力消费入口')
     }
     pass('home app entries', `items=${initialItems}`)
     report.steps.push({ step: 'home-entries', status: 'pass', items: initialItems })
@@ -150,8 +153,18 @@ async function verifyInsideLease(startedAt) {
     )
     pass('home search filter', 'query=ledger items=1')
 
+    await setInputByAriaLabel(connection, SEARCH_LABEL, '打开主面板')
+    await waitForExpression(
+      connection,
+      `document.querySelectorAll('[data-plugin-id]').length === 1
+        && !!document.querySelector('[data-plugin-id="app-shortcut:browser-direct-demo:open"]')`,
+      { timeoutMs: 10_000, description: '搜索过滤到已登记的快捷入口' },
+    )
+    pass('home shortcut search', 'shortcut=open items=1')
+    report.steps.push({ step: 'shortcut-search', status: 'pass' })
+
     await setInputByAriaLabel(connection, SEARCH_LABEL, '')
-    await waitForExpression(connection, `document.querySelectorAll('[data-plugin-id]').length >= 3`, {
+    await waitForExpression(connection, `document.querySelectorAll('[data-plugin-id]').length === ${initialItems}`, {
       timeoutMs: 10_000,
       description: '清空搜索恢复列表',
     })
@@ -202,24 +215,6 @@ async function verifyInsideLease(startedAt) {
     await waitForExpression(connection, `!!document.querySelector('input[aria-label=${JSON.stringify(SEARCH_LABEL)}]')`, {
       timeoutMs: 10_000,
       description: '从商店返回主页',
-    })
-
-    await clickByAriaLabel(connection, '能力登记簿')
-    await waitForExpression(connection, `(document.body.innerText || '').includes('能力公告栏')`, {
-      timeoutMs: 10_000,
-      description: '能力登记簿视图',
-    })
-    await waitForExpression(connection, `(document.body.innerText || '').includes('导出报告')`, {
-      timeoutMs: 10_000,
-      description: '能力条目展示',
-    })
-    pass('capability registry view', 'capability listed')
-    report.steps.push({ step: 'capability-registry', status: 'pass' })
-
-    await clickByAriaLabel(connection, '返回')
-    await waitForExpression(connection, `!!document.querySelector('input[aria-label=${JSON.stringify(SEARCH_LABEL)}]')`, {
-      timeoutMs: 10_000,
-      description: '从能力登记簿返回主页',
     })
 
     report.consoleErrors = diagnostics.consoleErrors.slice()

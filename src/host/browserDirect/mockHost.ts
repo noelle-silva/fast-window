@@ -1,7 +1,7 @@
 // 浏览器直连档的宿主应答场景。
 //
 // 这里只提供「现役界面链路演练」所需的最小、确定性的只读事实：
-// 主页应用条目、能力清单、宿主设置默认值与壁纸默认值。
+// 主页应用条目、宿主设置默认值与壁纸默认值。
 // 任何未登记的命令都直接拒绝，绝不静默返回空值——
 // 否则界面会把「没实现」伪装成「宿主说没有」，验证就失去意义。
 
@@ -46,16 +46,6 @@ const DEFAULT_WALLPAPER = {
   view: { x: 50, y: 50, scale: 1 },
 }
 
-const CAPABILITIES: Record<string, Array<Record<string, unknown>>> = {
-  'browser-direct-demo': [
-    {
-      id: 'export-report',
-      title: '导出报告',
-      description: '把当前工作区导出为报告文件。',
-    },
-  ],
-}
-
 function value(payload: unknown): Promise<unknown> {
   return Promise.resolve(payload)
 }
@@ -64,8 +54,6 @@ function readStorageValue(args: InvokeArgs): Promise<unknown> {
   switch (args?.key) {
     case 'pluginBrowseLayout':
       return value('list')
-    case 'registeredAppCapabilities':
-      return value([])
     case 'hostAutoUpdateCheckEnabled':
       return value(false)
     default:
@@ -81,13 +69,6 @@ function storeAppStates(args: InvokeArgs): Promise<unknown> {
       .filter((id): id is string => typeof id === 'string' && id.trim() !== '')
       .map(id => ({ id, state: 'notInstalled' })),
   )
-}
-
-function capabilityList(): Promise<unknown> {
-  return value({
-    apps: Object.entries(CAPABILITIES).map(([appId, capabilities]) => ({ appId, capabilities })),
-    errors: [],
-  })
 }
 
 // 宿主提示在直连档回落为页面事件，让 Toast 与真实宿主保持同一条界面链路。
@@ -116,7 +97,6 @@ const HANDLERS: Record<string, InvokeHandler> = {
   app_registry_load: () => value(REGISTERED_APPS),
   app_status_many: () => value({}),
   app_status: () => value({ running: false }),
-  app_capability_list: capabilityList,
   app_capability_env_vars: () => value([]),
   app_store_task_list: () => value([]),
   app_store_task_start: () => value(null),

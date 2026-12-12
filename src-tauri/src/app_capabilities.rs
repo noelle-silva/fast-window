@@ -143,14 +143,6 @@ pub(crate) struct AppCapabilityOptionsRequest {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct AppCapabilityListRequest {
-    apps: Vec<RegisteredAppLaunchConfig>,
-    #[serde(default)]
-    launch_policy: AppCapabilityLaunchPolicy,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub(crate) struct AppHostShortcutListRequest {
     apps: Vec<RegisteredAppLaunchConfig>,
     #[serde(default)]
@@ -192,23 +184,9 @@ pub(crate) struct AppCapabilityOption {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct AppCapabilityListResponse {
-    apps: Vec<AppCapabilityListApp>,
-    errors: Vec<AppCapabilityListError>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 pub(crate) struct AppHostShortcutListResponse {
     apps: Vec<AppHostShortcutListApp>,
-    errors: Vec<AppCapabilityListError>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct AppCapabilityListApp {
-    app_id: String,
-    capabilities: Vec<crate::app_registry::AppRuntimeDeclaration>,
+    errors: Vec<AppHostShortcutListError>,
 }
 
 #[derive(Serialize)]
@@ -220,7 +198,7 @@ pub(crate) struct AppHostShortcutListApp {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct AppCapabilityListError {
+pub(crate) struct AppHostShortcutListError {
     app_id: String,
     message: String,
     can_launch: bool,
@@ -386,51 +364,6 @@ fn runtime_declarations_from_response(
 }
 
 #[tauri::command]
-pub(crate) async fn app_capability_list(
-    app_handle: AppHandle,
-    state: tauri::State<'_, Arc<AppLifecycleManager>>,
-    request: AppCapabilityListRequest,
-) -> Result<AppCapabilityListResponse, String> {
-    let mut apps = Vec::new();
-    let mut errors = Vec::new();
-
-    for app in request.apps {
-        let app_id = match validate_runtime_identifier(&app.id, "appId") {
-            Ok(app_id) => app_id,
-            Err(error) => {
-                errors.push(AppCapabilityListError {
-                    app_id: app.id,
-                    message: error,
-                    can_launch: false,
-                });
-                continue;
-            }
-        };
-        match describe_app_capabilities(
-            app_handle.clone(),
-            state.inner().clone(),
-            &app,
-            AppLaunchOptions::default(),
-            request.launch_policy,
-        )
-        .await
-        {
-            Ok(capabilities) => apps.push(AppCapabilityListApp {
-                app_id,
-                capabilities,
-            }),
-            Err(error) => errors.push(AppCapabilityListError {
-                app_id,
-                message: error,
-                can_launch: true,
-            }),
-        }
-    }
-
-    Ok(AppCapabilityListResponse { apps, errors })
-}
-
-#[tauri::command]
 pub(crate) async fn app_host_shortcut_list(
     app_handle: AppHandle,
     state: tauri::State<'_, Arc<AppLifecycleManager>>,
@@ -443,7 +376,7 @@ pub(crate) async fn app_host_shortcut_list(
         let app_id = match validate_runtime_identifier(&app.id, "appId") {
             Ok(app_id) => app_id,
             Err(error) => {
-                errors.push(AppCapabilityListError {
+                errors.push(AppHostShortcutListError {
                     app_id: app.id,
                     message: error,
                     can_launch: false,
@@ -464,7 +397,7 @@ pub(crate) async fn app_host_shortcut_list(
                 app_id,
                 host_shortcuts,
             }),
-            Err(error) => errors.push(AppCapabilityListError {
+            Err(error) => errors.push(AppHostShortcutListError {
                 app_id,
                 message: error,
                 can_launch: true,
@@ -475,33 +408,7 @@ pub(crate) async fn app_host_shortcut_list(
     Ok(AppHostShortcutListResponse { apps, errors })
 }
 
-#[tauri::command]
-pub(crate) async fn app_capability_invoke(
-    app_handle: AppHandle,
-    state: tauri::State<'_, Arc<AppLifecycleManager>>,
-    request: AppCapabilityInvokeRequest,
-) -> Result<AppCapabilityInvokeResponse, String> {
-    app_capability_invoke_inner(app_handle, state.inner().clone(), request)
-        .await
-        .map_err(|error| error.to_string())
-}
-
-pub(crate) async fn app_capability_invoke_inner(
-    app_handle: AppHandle,
-    state: Arc<AppLifecycleManager>,
-    request: AppCapabilityInvokeRequest,
-) -> Result<AppCapabilityInvokeResponse, AppCapabilityError> {
-    app_capability_invoke_inner_with_options(
-        app_handle,
-        state,
-        request,
-        AppCapabilityExecutionOptions::default(),
-    )
-    .await
-}
-
-/// 带执行选项的能力调用入口：HTTP 服务据此透传预算与断连探测；Tauri 命令走默认无短上限策略。
-pub(crate) async fn app_capability_invoke_inner_with_options(
+pub(crate) async fn invoke_app_capability(
     app_handle: AppHandle,
     state: Arc<AppLifecycleManager>,
     request: AppCapabilityInvokeRequest,
@@ -554,32 +461,7 @@ fn required_capability_text(value: &str, label: &str) -> Result<String, String> 
     Ok(text)
 }
 
-#[tauri::command]
-pub(crate) async fn app_capability_query_options(
-    app_handle: AppHandle,
-    state: tauri::State<'_, Arc<AppLifecycleManager>>,
-    request: AppCapabilityOptionsRequest,
-) -> Result<AppCapabilityOptionsResponse, String> {
-    app_capability_query_options_inner(app_handle, state.inner().clone(), request)
-        .await
-        .map_err(|error| error.to_string())
-}
-
-pub(crate) async fn app_capability_query_options_inner(
-    app_handle: AppHandle,
-    state: Arc<AppLifecycleManager>,
-    request: AppCapabilityOptionsRequest,
-) -> Result<AppCapabilityOptionsResponse, AppCapabilityError> {
-    app_capability_query_options_inner_with_options(
-        app_handle,
-        state,
-        request,
-        AppCapabilityExecutionOptions::default(),
-    )
-    .await
-}
-
-pub(crate) async fn app_capability_query_options_inner_with_options(
+pub(crate) async fn query_app_capability_options(
     app_handle: AppHandle,
     state: Arc<AppLifecycleManager>,
     request: AppCapabilityOptionsRequest,

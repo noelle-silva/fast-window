@@ -13,27 +13,6 @@ export interface RegisteredAppShortcut {
   hotkey?: string
 }
 
-export interface AppCapabilityDescriptor {
-  id: string
-  title: string
-  icon?: string
-  hotkey?: string
-  description?: string
-  configFields?: AppCapabilityConfigField[]
-  config?: Record<string, unknown>
-}
-
-export interface AppCapabilityConfigField {
-  id: string
-  label: string
-  optionSource: string
-}
-
-export interface AppCapabilityOption {
-  value: string
-  label: string
-}
-
 export interface InstalledAppInfo {
   id: string
   name: string
@@ -70,16 +49,6 @@ export interface AppRegistrationEditRequest {
 export type RegisteredAppUpdatePatch = Partial<Omit<RegisteredApp, 'id' | 'hotkey' | 'hotkeyLaunchBehavior'>> & {
   hotkey?: string | null
   hotkeyLaunchBehavior?: AppHotkeyLaunchBehavior | null
-}
-
-export interface RegisteredAppCapabilitySelection {
-  appId: string
-  capabilityId: string
-  title: string
-  icon?: string
-  description?: string
-  configFields?: AppCapabilityConfigField[]
-  config?: Record<string, unknown>
 }
 
 export type AppServicePhase = 'starting' | 'ready' | 'failed'

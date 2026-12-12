@@ -1,12 +1,11 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { Plugin } from '../constants'
-import type { RegisteredApp, RegisteredAppCapabilitySelection } from './types'
+import type { RegisteredApp } from './types'
 import { generateSafeId } from './ids'
 import {
   buildRegisteredAppListItems,
   parseRegisteredAppListItemId,
-  registeredAppCapabilityListItemId,
   registeredAppListItemId,
   registeredAppShortcutListItemId,
 } from './listItems'
@@ -43,12 +42,6 @@ const APP = fc.record({
   path: fc.string({ maxLength: 40 }),
   icon: fc.option(fc.constant('△'), { nil: undefined }),
   commands: fc.uniqueArray(SHORTCUT, { selector: shortcut => shortcut.id, maxLength: 4 }),
-})
-const SELECTION = fc.record({
-  appId: SAFE_ID,
-  capabilityId: SAFE_ID,
-  title: TEXT,
-  icon: fc.option(fc.constant('◇'), { nil: undefined }),
 })
 
 function toRegisteredApp(raw: {
@@ -114,63 +107,54 @@ describe('应用 ID 归一属性', () => {
 })
 
 describe('列表项 ID 属性', () => {
-  it('应用、快捷入口与能力条目 ID 组合后解析回原选择', () => {
+  it('应用与快捷入口 ID 组合后解析回原选择', () => {
     fc.assert(
-      fc.property(SAFE_ID, SAFE_ID, SAFE_ID, (appId, shortcutId, capabilityId) => {
+      fc.property(SAFE_ID, SAFE_ID, (appId, shortcutId) => {
         expect(parseRegisteredAppListItemId(registeredAppListItemId(appId))).toEqual({ type: 'app', appId })
         expect(parseRegisteredAppListItemId(registeredAppShortcutListItemId(appId, shortcutId))).toEqual({
           type: 'appShortcut',
           appId,
           shortcutId,
         })
-        expect(parseRegisteredAppListItemId(registeredAppCapabilityListItemId(appId, capabilityId))).toEqual({
-          type: 'appCapability',
-          appId,
-          capabilityId,
-        })
       }),
     )
   })
 
-  it('任意条目 ID 文本都不崩溃且落在四类选择之内', () => {
+  it('任意条目 ID 文本都不崩溃且落在三类选择之内', () => {
     fc.assert(
       fc.property(fc.oneof(fc.string(), HOSTILE_TEXT), itemId => {
         const selection = parseRegisteredAppListItemId(itemId)
-        expect(['app', 'appShortcut', 'appCapability', 'plugin']).toContain(selection.type)
+        expect(['app', 'appShortcut', 'plugin']).toContain(selection.type)
         if (selection.type === 'app') expect(itemId.startsWith('app:')).toBe(true)
         if (selection.type === 'appShortcut') expect(itemId.startsWith('app-shortcut:')).toBe(true)
-        if (selection.type === 'appCapability') expect(itemId.startsWith('app-capability:')).toBe(true)
       }),
     )
   })
 })
 
 describe('注册应用列表构建属性', () => {
-  it('条目顺序恒为「应用本体 → 快捷入口 → 能力」，且数量与内容完整', () => {
+  it('每个应用只产生应用本体和已登记的快捷入口，数量、顺序和角标准确', () => {
     fc.assert(
       fc.property(
         fc.uniqueArray(APP, { selector: app => app.id, maxLength: 5 }),
-        fc.array(SELECTION, { maxLength: 5 }),
-        (rawApps, rawSelections) => {
+        rawApps => {
           const apps = rawApps.map(toRegisteredApp)
-          const selections: RegisteredAppCapabilitySelection[] = rawSelections
-          const items = buildRegisteredAppListItems(apps, {}, selections)
-
-          const expectedCount =
-            apps.length +
-            apps.reduce((total, app) => total + app.commands.length, 0) +
-            selections.filter(selection => apps.some(app => app.id === selection.appId)).length
+          const items = buildRegisteredAppListItems(apps, {})
+          const expectedCount = apps.length + apps.reduce((total, app) => total + app.commands.length, 0)
           expect(items).toHaveLength(expectedCount)
 
           let cursor = 0
           for (const app of apps) {
             const appItem = items[cursor]
+            expect(appItem.iconBadge).toBeUndefined()
             expect(appItem.id).toBe(registeredAppListItemId(app.id))
             expect(parseRegisteredAppListItemId(appItem.id)).toEqual({ type: 'app', appId: app.id })
             cursor += 1
 
             for (const shortcut of app.commands) {
               const shortcutItem = items[cursor]
+              expect(shortcutItem.iconBadge).toBe('shortcut-command')
+              expect(shortcutItem.icon).toBe(shortcut.icon || appItem.icon)
               expect(shortcutItem.id).toBe(registeredAppShortcutListItemId(app.id, shortcut.id))
               expect(parseRegisteredAppListItemId(shortcutItem.id)).toEqual({
                 type: 'appShortcut',
@@ -179,20 +163,9 @@ describe('注册应用列表构建属性', () => {
               })
               cursor += 1
             }
-
-            for (const selection of selections.filter(candidate => candidate.appId === app.id)) {
-              const capabilityItem = items[cursor]
-              expect(capabilityItem.id).toBe(registeredAppCapabilityListItemId(app.id, selection.capabilityId))
-              expect(parseRegisteredAppListItemId(capabilityItem.id)).toEqual({
-                type: 'appCapability',
-                appId: app.id,
-                capabilityId: selection.capabilityId,
-              })
-              cursor += 1
-            }
           }
           expect(cursor).toBe(items.length)
-          expect(buildRegisteredAppListItems(apps, {}, selections).map(item => item.id)).toEqual(
+          expect(buildRegisteredAppListItems(apps, {}).map(item => item.id)).toEqual(
             items.map(item => item.id),
           )
         },
