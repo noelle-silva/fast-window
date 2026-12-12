@@ -1,0 +1,83 @@
+> 归属：[Fast Window 架构与专题文档](README.md)
+
+# 开发、构建与自动化验证
+
+本文记录 Fast Window 宿主仓的本地开发入口、构建命令与自动化验证矩阵。
+
+## 环境要求
+
+- Node.js 18+ 与 `pnpm`（版本固定在 `package.json` 的 `packageManager` 字段）
+- Rust stable + Cargo（`src-tauri` 与 `FW-dev-cli` 两个 crate）
+- Windows 开发需要 MSVC 工具链
+- 静态密钥扫描需要本机可用的 `gitleaks`（可通过 `GITLEAKS_BIN` 或 `PATH` 提供）
+
+## 安装与开发
+
+```bash
+pnpm install
+pnpm run dev          # 仅前端浏览器预览
+pnpm run tauri -- dev # 桌面宿主（Tauri Dev，推荐）
+```
+
+`pnpm run tauri -- dev` 会读取用户本机的 `launch/launch.local.json`（不进 Git）；多实例与端口配置见 [launch/README.md](../launch/README.md)。
+
+## 构建
+
+```bash
+pnpm run build              # 仅前端产物
+pnpm run tauri -- build     # 桌面安装包 / 可执行文件
+```
+
+## 静态门禁
+
+| 命令 | 覆盖范围 |
+| --- | --- |
+| `pnpm run typecheck` | TypeScript 类型检查（`tsc --noEmit`） |
+| `pnpm run lint` | ESLint v9 Flat Config：推荐规则基线 + `no-empty` + `no-unused-vars` + `max-depth` + `complexity` + 三条治理规则 |
+| `node .dev-tools/general-verification-tools/verify-static-lint/run.mjs` | 上述两项 + 双 Rust crate `cargo clippy --all-targets -- -D warnings`，4/4 PASS |
+
+前端治理规则以 `src/contracts/governanceRatchet.json` 为唯一事实源：
+
+- 禁止新增 `useEffect` 与原生命令式定时器；存量调用按精确文件清单登记，基线只降不升；
+- 仅 `src/host/**`、`src/main.tsx` 与棘轮清单登记的文件可以直接导入 `@tauri-apps/*`；
+- `src/contracts/governanceRatchet.contract.test.ts` 用 TypeScript AST 校验清单与基线，并用真实 ESLint 对临时构造的违规样本做红灯负向反证。
+
+旧插件体系（`plugins/**`、`src/plugins/**` 及既有插件 UI 遗留文件）保持 `tsc --noEmit` 可编译，但不纳入 ESLint 严格门禁，也不编写锁定测试。
+
+## 自动化验证
+
+根目录 `eucli-run.json` 只登记只读检查与测试动作，由 `scripts/run-eucli-actions.mjs` 串行执行：
+
+```bash
+node scripts/run-eucli-actions.mjs verify-static
+node scripts/run-eucli-actions.mjs verify-unit
+```
+
+| 封装 | 内容 |
+| --- | --- |
+| `verify-static` | 统一静态检查 → 静态密钥扫描（`dir` / `staged` / `git` 三模式）→ 宿主版本一致性校验 |
+| `verify-unit` | 构建脚本单测 → 前端治理契约单测 → 双 Rust crate 单测 → 密钥扫描原子单测 |
+
+底层原子可单独直调：
+
+```bash
+node .dev-tools/general-verification-tools/verify-static-lint/run.mjs --rust-test
+node .dev-tools/general-verification-tools/verify-secret-scan/run.mjs --mode dir
+node scripts/bump-host-version.mjs --check
+```
+
+`verify-unit` 中两种测试运行器的分工范围是固定的：`scripts/tests/**` 由 `node --test` 执行，`src/**/*.test.ts` 由 Vitest 执行（配置见 `vitest.config.ts`），互不误抓。
+
+静态密钥扫描的配置与白名单原则见 [.dev-tools/general-verification-tools/verify-secret-scan/README.md](../.dev-tools/general-verification-tools/verify-secret-scan/README.md)。
+
+## 版本一致性
+
+宿主版本以 `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` 与 `src-tauri/Cargo.lock` 四处声明为准。发布前用下面的命令确认一致，再执行版本提升：
+
+```bash
+node scripts/bump-host-version.mjs --check
+node scripts/bump-host-version.mjs --bump patch --dry-run
+```
+
+<!-- edm-dep: package.json @ b2a5918118e7 -->
+<!-- edm-dep: eucli-run.json @ 840027973a89 -->

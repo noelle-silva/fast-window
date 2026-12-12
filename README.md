@@ -6,7 +6,8 @@
 
 | 文档 / 模块 | 职责 | 何时必读 |
 |---|---|---|
-| [docs/README.md](docs/README.md) | 架构与专题文档总入口（侧车与双模架构、能力联动体系、旧版插件与代理网关） | 理解平台整体设计、接入 v5 App 或修改能力/插件边界时 |
+| [docs/README.md](docs/README.md) | 架构与专题文档总入口（开发与验证、侧车与双模架构、能力联动体系、旧版插件与代理网关） | 理解平台整体设计、接入 v5 App 或修改能力/插件边界时 |
+| [.dev-tools/README.md](.dev-tools/README.md) | 开发工具与通用验证原子（静态检查、密钥扫描、分支适配器） | 执行提交前自检或调整仓内验证命令时 |
 | [launch/README.md](launch/README.md) | 多实例与 CF 分支隔离启动配置（`launch.local.json`） | 配置多开端口、隔离数据目录或对接 Dev 控制台时 |
 
 ## 环境要求
@@ -204,5 +205,5 @@ pnpm run fw-dev:release       # 真发
 
 前置条件是 `eucli-release` 可用且 target `eucli-cli` 已配置，脚本会先检查再动手。
 
-<!-- edm-dep: package.json @ dc5c73f50d4f -->
+<!-- edm-dep: package.json @ b2a5918118e7 -->
 <!-- edm-dep: src-tauri/Cargo.toml @ dc5c73f50d4f -->
