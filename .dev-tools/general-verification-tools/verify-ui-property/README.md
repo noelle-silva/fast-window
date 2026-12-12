@@ -57,5 +57,5 @@ node .dev-tools/general-verification-tools/verify-ui-property/run.mjs --seed 202
 ## 输出与证据
 
 - 每一步打印 `PASS | step n/N | 动作 | 明细 | view=...`，末尾打印 `ALL PASS | verify-ui-property | 总耗时 ... | seed=... steps=...`；
-- 完整种子与动作序列写入租约证据目录：`fast-window-ui-property/<lease>/ui-property-report.json`（含动作、视图状态、控制台告警与页面错误）；
+- 完整种子与动作序列写入租约证据目录（复用 `launch/eucli-inst-ui.toml` 的 `fast-window-ui-light/<lease>/`）：`ui-property-report.json`（含动作、视图状态、控制台告警与页面错误）；
 - 失败时以非 0 退出，并原样打印 console.error / pageerror 内容与出错步骤。

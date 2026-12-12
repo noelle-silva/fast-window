@@ -247,8 +247,16 @@ function assertCleanDiagnostics(diagnostics, phase) {
 }
 
 async function pressEscape(connection) {
+  // 两类 Escape 监听分别挂在不同的 React 子树上：
+  //   - MUI 对话框把焦点移到自己的 portal（document.body 下），键盘事件必须从焦点元素派发才能命中 Modal；
+  //   - 宿主视图的 Shell 监听挂在 #root，普通背景下 activeElement 是 body，需要直接从 #root 派发。
   await evaluate(connection, `(() => {
-    const target = document.activeElement || document.body || document.documentElement
+    const root = document.querySelector('#root')
+    const active = document.activeElement
+    const hasFocus = active && active !== document.body && active !== document.documentElement
+    // 无焦点时从 #root 的第一个子元素派发：它才是 React 组件树的根节点，
+    // 直接派发到 #root 容器不会经过子节点上的 onKeyDown。
+    const target = hasFocus ? active : ((root && root.firstElementChild) || root || document.body)
     target.dispatchEvent(new KeyboardEvent('keydown', {
       key: 'Escape',
       code: 'Escape',
