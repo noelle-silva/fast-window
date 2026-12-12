@@ -205,5 +205,5 @@ pnpm run fw-dev:release       # 真发
 
 前置条件是 `eucli-release` 可用且 target `eucli-cli` 已配置，脚本会先检查再动手。
 
-<!-- edm-dep: package.json @ 4243aec6c05a -->
-<!-- edm-dep: src-tauri/Cargo.toml @ 08ca29a7a492 -->
+<!-- edm-dep: package.json @ 8c08ed308ff8 -->
+<!-- edm-dep: src-tauri/Cargo.toml @ 8c08ed308ff8 -->
