@@ -51,20 +51,26 @@ pnpm run tauri -- build     # 桌面安装包 / 可执行文件
 ```bash
 node scripts/run-eucli-actions.mjs verify-static
 node scripts/run-eucli-actions.mjs verify-unit
+node scripts/run-eucli-actions.mjs verify-e2e
 ```
 
 | 封装 | 内容 |
 | --- | --- |
 | `verify-static` | 统一静态检查 → 静态密钥扫描（`dir` / `staged` / `git` 三模式）→ 宿主版本一致性校验 |
 | `verify-unit` | 构建脚本单测 → 前端治理契约单测 → 双 Rust crate 单测 → 密钥扫描原子单测 |
+| `verify-e2e` | 轻量界面直连档（`atom-ui-light`）→ 真实静默宿主实机档（`atom-host-silent`），两档均由 `eucli-inst` 租约隔离 |
 
 底层原子可单独直调：
 
 ```bash
 node .dev-tools/general-verification-tools/verify-static-lint/run.mjs --rust-test
 node .dev-tools/general-verification-tools/verify-secret-scan/run.mjs --mode dir
+node .dev-tools/general-verification-tools/verify-ui-light/run.mjs
+node .dev-tools/general-verification-tools/verify-host-silent/run.mjs --skip-build
 node scripts/bump-host-version.mjs --check
 ```
+
+两档实机验证要求 Node.js 22+（CDP 驱动使用内置 WebSocket），前置条件是宿主机 `eucli-inst-server` 已运行（`eucli-inst ping` 可达）且已执行 `pnpm install`；真实宿主档首次运行会自动编译 `fast-window.exe` 与 `fw-dev.exe`。租约清单与隔离细节见 [launch/README.md](../launch/README.md)，原子说明见 [.dev-tools/general-verification-tools/README.md](../.dev-tools/general-verification-tools/README.md)。
 
 `verify-unit` 中两种测试运行器的分工范围是固定的：`scripts/tests/**` 由 `node --test` 执行，`src/**/*.test.ts` 由 Vitest 执行（配置见 `vitest.config.ts`），互不误抓。
 

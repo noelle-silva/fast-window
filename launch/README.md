@@ -34,3 +34,23 @@
 
 `devConsolePort` 由 `eucli-cf` 开分支时分配，每个分支一个不重复的号，因此多个分支可以同时跑，
 各自的 Dev 控制台互不撞车。这一项优先级高于宿主设置，Dev 面板会显示「由 launch.local.json 按分支指定」并锁定输入。
+
+## `eucli-inst` 隔离验证清单
+
+本目录另有两份只服务自动化验证的 `eucli-inst` 清单，不参与宿主正常启动：
+
+| 清单 | 用途 | 隔离要点 |
+| --- | --- | --- |
+| `eucli-inst-ui.toml` | 轻量界面直连档，托管 `scripts/dev-web-harness.mjs` | `ports = ["web"]`；`FAST_WINDOW_BROWSER_DIRECT=1` 只在该进程内启用受控浏览器适配层；Vite 依赖预构建缓存落在 `{{dir.temp}}`；`[protect] git_clean = true` |
+| `eucli-inst-host.toml` | 真实静默桌面宿主档，托管 `scripts/launch-host-silent.mjs` | `ports = ["cdp", "dev_console"]`；宿主二进制复制到 `{{dir.temp}}/host-app/` 后启动；`dataDir`、`webview2/`、注册表全部落在 `{{dir.data}}`；`[protect] git_clean = true` |
+
+宿主档需要调用方注入宿主编译产物路径：
+
+```text
+eucli-inst run --manifest launch/eucli-inst-host.toml \
+  --var host_binary=<fast-window.exe 的绝对路径> -- node <验证器>
+```
+
+两档清单由 `.dev-tools/general-verification-tools/verify-ui-light/run.mjs` 与
+`verify-host-silent/run.mjs` 自动调用；日常无需手工执行。验证入口与前置条件见
+[docs/development.md](../docs/development.md)。

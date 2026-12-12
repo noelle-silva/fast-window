@@ -10,6 +10,15 @@
 | --- | --- | --- |
 | [verify-static-lint](verify-static-lint/README.md) | 统一静态检查：`tsc --noEmit`、`eslint .`、`src-tauri` 与 `FW-dev-cli` 双 Rust crate `cargo clippy -- -D warnings`；`--rust-test` 执行双 crate 单元测试 | `node .dev-tools/general-verification-tools/verify-static-lint/run.mjs` |
 | [verify-secret-scan](verify-secret-scan/README.md) | 基于 gitleaks 的静态密钥扫描，覆盖工作树、暂存区与全量历史 | `node .dev-tools/general-verification-tools/verify-secret-scan/run.mjs` |
+| [verify-ui-light](verify-ui-light/README.md) | `eucli-inst` 租约内的轻量界面直连档：受控浏览器适配层 + 无头 CDP 验证主页搜索、设置、应用商店、能力登记簿与应用注册视图 | `node .dev-tools/general-verification-tools/verify-ui-light/run.mjs` |
+| [verify-host-silent](verify-host-silent/README.md) | `eucli-inst` 租约内的真实静默桌面宿主实机档：0 可见窗口、WebView2 CDP、数据隔离与真实 `fw-dev` 注册正/负向闭环 | `node .dev-tools/general-verification-tools/verify-host-silent/run.mjs` |
+
+`verify-ui-light` 与 `verify-host-silent` 共用 [lib](lib/) 下的零依赖驱动：
+
+- `cdp.mjs`：原生 CDP 连接、navigate（`AbortSignal` 收口）、求值、等待与 console/pageerror 采集；
+- `process-probe.mjs`：端口关闭探测、进程树枚举、Win32 顶层可见窗口枚举与进程树终止；
+- `runtime.mjs`：仓库根断言、`git status` 快照对比、`eucli-inst` 租约台账核验与证据落盘；
+- `host-binary.mjs`：`fast-window.exe` / `fw-dev.exe` 定位与按需自动编译，含深路径 `CARGO_TARGET_DIR` 改道与 schema 恢复。
 
 ## `eucli-run` 封装入口
 
@@ -19,12 +28,14 @@
 | --- | --- | --- |
 | `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-version-check` | 静态检查、密钥扫描与版本一致性 |
 | `verify-unit` | `atom-test-scripts` → `atom-test-unit` → `atom-test-rust` → `atom-test-secret-scan` | 构建脚本单测、前端单测与治理契约、双 Rust crate 测试、密钥扫描原子单测 |
+| `verify-e2e` | `atom-ui-light` → `atom-host-silent` | 两档宿主隔离实机验证 |
 
 在仓库根运行封装：
 
 ```text
 eucli-run run fast-window verify-static
 eucli-run run fast-window verify-unit
+eucli-run run fast-window verify-e2e
 ```
 
 封装统一由 `scripts/run-eucli-actions.mjs` 读取 `eucli-run.json` 并按动作名串行执行，失败立即透传子进程非零退出码；任一封装也可嵌套引用其他封装，循环引用会被拒绝。
