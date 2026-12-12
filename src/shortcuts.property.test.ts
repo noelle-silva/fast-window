@@ -31,6 +31,8 @@ const EVENT = fc.record({
   metaKey: fc.boolean(),
   isComposing: fc.boolean(),
 })
+// 按 `+` 分段核对修饰键时，code 自身不能含 `+`，否则无法切出「末段 code」。
+const EVENT_WITHOUT_PLUS = EVENT.filter(shape => !(shape.code || '').includes('+'))
 
 type EventShape = {
   key?: string
@@ -119,22 +121,17 @@ describe('快捷键构建属性', () => {
 
   it('任意事件不崩溃且输出只含已按下的修饰键', () => {
     fc.assert(
-      fc.property(EVENT, shape => {
+      fc.property(EVENT_WITHOUT_PLUS, shape => {
         const shortcut = buildShortcutFromEvent(makeEvent(shape).event)
         if (shortcut === null) return
-        expect(shortcut.endsWith(shape.code!)).toBe(true)
-        for (const token of ['control', 'alt', 'shift', 'super']) {
-          const pressed =
-            token === 'control'
-              ? shape.ctrlKey === true
-              : token === 'alt'
-                ? shape.altKey === true
-                : token === 'shift'
-                  ? shape.shiftKey === true
-                  : shape.metaKey === true
-          if (pressed) expect(shortcut.split('+').includes(token)).toBe(true)
-          else expect(shortcut.split('+').includes(token)).toBe(false)
-        }
+        const tokens = shortcut.split('+')
+        const expectedModifiers: string[] = []
+        if (shape.ctrlKey) expectedModifiers.push('control')
+        if (shape.altKey) expectedModifiers.push('alt')
+        if (shape.shiftKey) expectedModifiers.push('shift')
+        if (shape.metaKey) expectedModifiers.push('super')
+        expect(tokens.slice(0, -1)).toEqual(expectedModifiers)
+        expect(tokens[tokens.length - 1]).toBe(shape.code)
       }),
     )
   })
