@@ -255,3 +255,90 @@ mod tests {
         assert!(parse("not json").is_err());
     }
 }
+
+#[cfg(test)]
+mod property_tests {
+    use super::{parse, MIN_USABLE_PORT};
+    use proptest::prelude::*;
+
+    const VALID_INSTANCE: &str = "[A-Za-z0-9][A-Za-z0-9._-]{0,63}";
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            // 绝不在源码树生成 proptest-regressions/：失败案例只在本条验证会话里复现。
+            failure_persistence: None,
+            cases: 256,
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn valid_instance_and_port_are_accepted(
+            instance in VALID_INSTANCE,
+            port in MIN_USABLE_PORT..=u16::MAX,
+        ) {
+            let text = serde_json::json!({
+                "instance": instance,
+                "devConsolePort": port,
+            })
+            .to_string();
+            let config = parse(&text).map_err(TestCaseError::fail)?;
+            prop_assert_eq!(config.instance(), Some(instance.as_str()));
+            prop_assert_eq!(config.dev_console_port(), Some(port));
+        }
+
+        #[test]
+        fn privileged_dev_console_ports_are_rejected(port in 0u16..MIN_USABLE_PORT) {
+            let text = serde_json::json!({ "devConsolePort": port }).to_string();
+            prop_assert!(parse(&text).is_err());
+        }
+
+        #[test]
+        fn out_of_range_dev_console_ports_are_rejected(
+            port in any::<i64>().prop_filter("outside u16 range", |value| *value < 0 || *value > u16::MAX as i64),
+        ) {
+            let text = serde_json::json!({ "devConsolePort": port }).to_string();
+            prop_assert!(parse(&text).is_err());
+        }
+
+        #[test]
+        fn instance_acceptance_matches_the_documented_character_rules(instance in ".{0,80}") {
+            let trimmed = instance.trim();
+            let mut chars = trimmed.chars();
+            let valid = chars.next().is_some_and(|first| first.is_ascii_alphanumeric())
+                && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'));
+            let text = serde_json::json!({ "instance": instance }).to_string();
+            prop_assert_eq!(parse(&text).is_ok(), valid);
+        }
+
+        #[test]
+        fn data_dir_must_be_a_non_empty_absolute_path(raw in ".*") {
+            let trimmed = raw.trim();
+            let expected = !trimmed.is_empty() && std::path::Path::new(trimmed).is_absolute();
+            let text = serde_json::json!({ "dataDir": raw }).to_string();
+            prop_assert_eq!(parse(&text).is_ok(), expected);
+        }
+
+        #[test]
+        fn unknown_fields_are_rejected(field in "[A-Za-z][A-Za-z0-9]{0,16}") {
+            prop_assume!(
+                !["instance", "dataDir", "devServerPort", "devConsolePort"]
+                    .contains(&field.as_str())
+            );
+            let mut object = serde_json::Map::new();
+            object.insert(field, serde_json::json!(1));
+            let text = serde_json::Value::Object(object).to_string();
+            prop_assert!(parse(&text).is_err());
+        }
+
+        #[test]
+        fn arbitrary_text_never_panics(text in ".*") {
+            let _ = parse(&text);
+        }
+    }
+
+    #[test]
+    fn zero_dev_server_port_is_rejected() {
+        assert!(parse(r#"{ "devServerPort": 0 }"#).is_err());
+        assert!(parse(r#"{ "devServerPort": 1024 }"#).is_ok());
+    }
+}

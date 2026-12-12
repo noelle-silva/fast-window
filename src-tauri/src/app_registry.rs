@@ -1212,3 +1212,138 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 }
+
+#[cfg(test)]
+mod property_tests {
+    use super::{
+        extract_persisted_app_record, validate_app_value, AppWindowBounds, HIDDEN_POSITION_THRESHOLD,
+        MAX_ABS_POSITION, MAX_WINDOW_SIZE, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,
+    };
+    use proptest::prelude::*;
+    use serde_json::{json, Map, Value};
+
+    fn bounds_value(x: i64, y: i64, width: u64, height: u64) -> Value {
+        json!({ "x": x, "y": y, "width": width, "height": height })
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            // 绝不在源码树生成 proptest-regressions/：失败案例只在本条验证会话里复现。
+            failure_persistence: None,
+            cases: 256,
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn window_bounds_acceptance_matches_range_rules(
+            x in any::<i64>(),
+            y in any::<i64>(),
+            width in any::<u64>(),
+            height in any::<u64>(),
+        ) {
+            let expected = x > HIDDEN_POSITION_THRESHOLD as i64
+                && x >= -(MAX_ABS_POSITION as i64)
+                && x <= MAX_ABS_POSITION as i64
+                && y > HIDDEN_POSITION_THRESHOLD as i64
+                && y >= -(MAX_ABS_POSITION as i64)
+                && y <= MAX_ABS_POSITION as i64
+                && width >= MIN_WINDOW_WIDTH as u64
+                && width <= MAX_WINDOW_SIZE as u64
+                && height >= MIN_WINDOW_HEIGHT as u64
+                && height <= MAX_WINDOW_SIZE as u64;
+
+            let parsed = AppWindowBounds::from_value(&bounds_value(x, y, width, height));
+            prop_assert_eq!(parsed.is_some(), expected);
+            if let Some(bounds) = parsed {
+                prop_assert_eq!(bounds.x as i64, x);
+                prop_assert_eq!(bounds.y as i64, y);
+                prop_assert_eq!(bounds.width as u64, width);
+                prop_assert_eq!(bounds.height as u64, height);
+            }
+        }
+
+        #[test]
+        fn valid_window_bounds_round_trip_through_json(
+            x in -MAX_ABS_POSITION..=MAX_ABS_POSITION,
+            y in -MAX_ABS_POSITION..=MAX_ABS_POSITION,
+            width in MIN_WINDOW_WIDTH..=MAX_WINDOW_SIZE,
+            height in MIN_WINDOW_HEIGHT..=MAX_WINDOW_SIZE,
+        ) {
+            prop_assume!(x > HIDDEN_POSITION_THRESHOLD && y > HIDDEN_POSITION_THRESHOLD);
+            let raw = bounds_value(x as i64, y as i64, width as u64, height as u64);
+            let bounds = AppWindowBounds::from_value(&raw)
+                .ok_or_else(|| TestCaseError::fail("合法窗口范围必须被接受"))?;
+            prop_assert_eq!(bounds, AppWindowBounds { x, y, width, height });
+            prop_assert_eq!(serde_json::to_value(bounds).unwrap(), raw);
+        }
+
+        #[test]
+        fn missing_or_non_integer_bounds_are_rejected(
+            x in any::<i64>(),
+            y in any::<i64>(),
+            width in any::<u64>(),
+            height in any::<u64>(),
+            present in any::<u8>(),
+        ) {
+            let mut record = Map::new();
+            if present & 1 != 0 { record.insert("x".to_string(), json!(x)); }
+            if present & 2 != 0 { record.insert("y".to_string(), json!(y)); }
+            if present & 4 != 0 { record.insert("width".to_string(), json!(width)); }
+            if present & 8 != 0 { record.insert("height".to_string(), json!(height)); }
+            let incomplete = present & 15 != 15;
+            let parsed = AppWindowBounds::from_value(&Value::Object(record));
+            if incomplete {
+                prop_assert!(parsed.is_none());
+            }
+        }
+
+        #[test]
+        fn app_id_validation_accepts_exactly_trimmed_safe_ids(id in ".{0,64}") {
+            let trimmed = id.trim();
+            let expected = !trimmed.is_empty()
+                && trimmed
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_');
+            let record = json!({ "id": id });
+            prop_assert_eq!(validate_app_value(&record).is_ok(), expected);
+        }
+
+        #[test]
+        fn persisted_extraction_never_keeps_unknown_fields(
+            id in "[A-Za-z0-9_-]{1,16}",
+            extra in "[A-Za-z][A-Za-z0-9]{0,16}",
+        ) {
+            const ALLOWED: [&str; 13] = [
+                "id", "path", "name", "icon", "displayMode", "hotkey",
+                "hotkeyLaunchBehavior", "autoStart", "windowX", "windowY",
+                "windowWidth", "windowHeight", "commands",
+            ];
+            prop_assume!(!ALLOWED.contains(&extra.as_str()));
+            let mut record = Map::new();
+            record.insert("id".to_string(), json!(id.clone()));
+            record.insert(extra.clone(), json!("should-not-survive"));
+            let extracted = extract_persisted_app_record(&Value::Object(record))
+                .map_err(TestCaseError::fail)?;
+            prop_assert!(!extracted.as_object().unwrap().contains_key(&extra));
+            prop_assert_eq!(extracted["id"].as_str(), Some(id.as_str()));
+        }
+    }
+
+    #[test]
+    fn extreme_window_bounds_are_rejected_without_panicking() {
+        for raw in [
+            bounds_value(i64::MIN, 0, 800, 600),
+            bounds_value(0, i64::MAX, 800, 600),
+            bounds_value(-9_000, 0, 800, 600),
+            bounds_value(-9_001, 0, 800, 600),
+            bounds_value(100_001, 0, 800, 600),
+            bounds_value(0, 0, 199, 600),
+            bounds_value(0, 0, 800, 149),
+            bounds_value(0, 0, 20_001, 600),
+            bounds_value(0, 0, 800, 20_001),
+            bounds_value(0, 0, u64::MAX, u64::MAX),
+        ] {
+            assert!(AppWindowBounds::from_value(&raw).is_none(), "raw={raw}");
+        }
+    }
+}

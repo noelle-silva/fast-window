@@ -51,13 +51,15 @@ pnpm run tauri -- build     # 桌面安装包 / 可执行文件
 ```bash
 node scripts/run-eucli-actions.mjs verify-static
 node scripts/run-eucli-actions.mjs verify-unit
+node scripts/run-eucli-actions.mjs verify-ui-fast
 node scripts/run-eucli-actions.mjs verify-e2e
 ```
 
 | 封装 | 内容 |
 | --- | --- |
 | `verify-static` | 统一静态检查 → 静态密钥扫描（`dir` / `staged` / `git` 三模式）→ 宿主版本一致性校验 |
-| `verify-unit` | 构建脚本单测 → 前端治理契约单测 → 双 Rust crate 单测 → 密钥扫描原子单测 |
+| `verify-unit` | 构建脚本单测 → 前端治理契约单测 → TS 属性测试（`fast-check`）→ 双 Rust crate 单测（含 `proptest`）→ 密钥扫描原子单测 |
+| `verify-ui-fast` | 轻量界面直连档（`atom-ui-light`）→ 固定种子 UI 状态机探索（`atom-ui-property`），两档均由 `eucli-inst` 租约隔离 |
 | `verify-e2e` | 轻量界面直连档（`atom-ui-light`）→ 真实静默宿主实机档（`atom-host-silent`），两档均由 `eucli-inst` 租约隔离 |
 
 底层原子可单独直调：
@@ -66,13 +68,16 @@ node scripts/run-eucli-actions.mjs verify-e2e
 node .dev-tools/general-verification-tools/verify-static-lint/run.mjs --rust-test
 node .dev-tools/general-verification-tools/verify-secret-scan/run.mjs --mode dir
 node .dev-tools/general-verification-tools/verify-ui-light/run.mjs
+node .dev-tools/general-verification-tools/verify-ui-property/run.mjs --seed 20261212 --steps 30
 node .dev-tools/general-verification-tools/verify-host-silent/run.mjs --skip-build
 node scripts/bump-host-version.mjs --check
 ```
 
-两档实机验证要求 Node.js 22+（CDP 驱动使用内置 WebSocket），前置条件是宿主机 `eucli-inst-server` 已运行（`eucli-inst ping` 可达）且已执行 `pnpm install`；真实宿主档首次运行会自动编译 `fast-window.exe` 与 `fw-dev.exe`。租约清单与隔离细节见 [launch/README.md](../launch/README.md)，原子说明见 [.dev-tools/general-verification-tools/README.md](../.dev-tools/general-verification-tools/README.md)。
+三档界面实机验证要求 Node.js 22+（CDP 驱动使用内置 WebSocket），前置条件是宿主机 `eucli-inst-server` 已运行（`eucli-inst ping` 可达）且已执行 `pnpm install`；真实宿主档首次运行会自动编译 `fast-window.exe` 与 `fw-dev.exe`。租约清单与隔离细节见 [launch/README.md](../launch/README.md)，原子说明见 [.dev-tools/general-verification-tools/README.md](../.dev-tools/general-verification-tools/README.md)。
 
-`verify-unit` 中两种测试运行器的分工范围是固定的：`scripts/tests/**` 由 `node --test` 执行，`src/**/*.test.ts` 由 Vitest 执行（配置见 `vitest.config.ts`），互不误抓。
+`verify-unit` 中三种测试运行器的分工范围是固定的：`scripts/tests/**` 由 `node --test` 执行，`src/**/*.test.ts` 由 Vitest 执行（配置见 `vitest.config.ts`），`src/**/*.property.test.ts` 由独立属性配置 `vitest.property.config.ts` 执行（`pnpm run test:property`，固定种子 `20261212`），互不误抓。
+
+Rust 侧属性测试使用 `proptest`（仅 `[dev-dependencies]`）。所有 `proptest!` 显式关闭 `failure_persistence`，`atom-test-rust` 跑完即止，不会在源码树生成 `proptest-regressions/`。
 
 静态密钥扫描的配置与白名单原则见 [.dev-tools/general-verification-tools/verify-secret-scan/README.md](../.dev-tools/general-verification-tools/verify-secret-scan/README.md)。
 
@@ -85,5 +90,5 @@ node scripts/bump-host-version.mjs --check
 node scripts/bump-host-version.mjs --bump patch --dry-run
 ```
 
-<!-- edm-dep: package.json @ b2a5918118e7 -->
-<!-- edm-dep: eucli-run.json @ 1d241e324995 -->
+<!-- edm-dep: package.json @ 4243aec6c05a -->
+<!-- edm-dep: eucli-run.json @ 14534e891859 -->

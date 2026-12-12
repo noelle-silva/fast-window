@@ -916,3 +916,88 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod property_tests {
+    use super::{HostActionErrorCode, HostActionRequest, HostActionTarget, HostAppAction};
+    use proptest::prelude::*;
+
+    fn action_strategy() -> impl Strategy<Value = HostAppAction> {
+        prop_oneof![
+            Just(HostAppAction::Stop),
+            Just(HostAppAction::ForceStop),
+            Just(HostAppAction::Start),
+            Just(HostAppAction::Restart),
+            Just(HostAppAction::Status),
+            Just(HostAppAction::List),
+            Just(HostAppAction::Folder),
+            Just(HostAppAction::Info),
+            Just(HostAppAction::Capability),
+            Just(HostAppAction::Env),
+            Just(HostAppAction::Register),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            // 绝不在源码树生成 proptest-regressions/：失败案例只在本条验证会话里复现。
+            failure_persistence: None,
+            cases: 256,
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn structured_target_resolution_matches_the_action_contract(
+            action in action_strategy(),
+            target in ".*",
+        ) {
+            let request = HostActionRequest { action, target: target.clone() };
+            let resolved = request.resolve_target();
+            let raw = target.trim();
+
+            if raw.is_empty() {
+                let optional = matches!(
+                    action,
+                    HostAppAction::Status
+                        | HostAppAction::List
+                        | HostAppAction::Env
+                        | HostAppAction::Register
+                );
+                if optional {
+                    prop_assert_eq!(resolved.map_err(|error| TestCaseError::fail(error.message))?, HostActionTarget::All);
+                } else {
+                    prop_assert!(matches!(
+                        resolved,
+                        Err(ref error) if error.code == HostActionErrorCode::MissingTarget
+                    ));
+                }
+            } else {
+                prop_assert_eq!(
+                    resolved.map_err(|error| TestCaseError::fail(error.message))?,
+                    HostActionTarget::from_raw(raw)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_action_serializes_with_a_stable_name() {
+        for action in [
+            HostAppAction::Stop,
+            HostAppAction::ForceStop,
+            HostAppAction::Start,
+            HostAppAction::Restart,
+            HostAppAction::Status,
+            HostAppAction::List,
+            HostAppAction::Folder,
+            HostAppAction::Info,
+            HostAppAction::Capability,
+            HostAppAction::Env,
+            HostAppAction::Register,
+        ] {
+            let serialized = serde_json::to_string(&action).expect("serialize action");
+            assert!(serialized.starts_with('"') && serialized.ends_with('"'), "{serialized}");
+            assert!(!action.label().is_empty());
+        }
+    }
+}

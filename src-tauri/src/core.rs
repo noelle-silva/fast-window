@@ -51,11 +51,17 @@ pub(crate) fn to_hex_lower(bytes: &[u8]) -> String {
 
 pub(crate) fn normalize_zip_name(name: &str) -> String {
     let mut s = name.replace('\\', "/");
-    while s.starts_with('/') {
-        s.remove(0);
-    }
-    if s.starts_with("./") {
-        s = s.trim_start_matches("./").to_string();
+    // 前缀可以交替出现（如 `.//a`）：只剥一轮会在结果里留下 `/a`，
+    // 破坏「相对路径、无前导斜杠、无 `./`」这条归一化不变量。
+    loop {
+        let next = s
+            .strip_prefix('/')
+            .or_else(|| s.strip_prefix("./"))
+            .map(str::to_string);
+        match next {
+            Some(rest) => s = rest,
+            None => break,
+        }
     }
     s
 }
@@ -98,5 +104,84 @@ pub(crate) fn is_dir_writable(dir: &Path) -> bool {
             true
         }
         Err(_) => false,
+    }
+}
+
+#[cfg(test)]
+mod property_tests {
+    use super::{is_http_url, is_https_url, normalize_zip_name, parse_sha256_hex_32, to_hex_lower};
+    use proptest::prelude::*;
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            // 绝不在源码树生成 proptest-regressions/：失败案例只在本条验证会话里复现。
+            failure_persistence: None,
+            cases: 256,
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn sha256_hex_round_trips(bytes in any::<[u8; 32]>()) {
+            let hex = to_hex_lower(&bytes);
+            prop_assert_eq!(hex.len(), 64);
+            let parsed = parse_sha256_hex_32(&hex).map_err(TestCaseError::fail)?;
+            prop_assert_eq!(parsed, bytes);
+            // 大写形式必须解析出同一份字节。
+            let parsed_upper = parse_sha256_hex_32(&hex.to_ascii_uppercase())
+                .map_err(TestCaseError::fail)?;
+            prop_assert_eq!(parsed_upper, bytes);
+        }
+
+        #[test]
+        fn sha256_accepts_exactly_trimmed_64_hex(raw in ".{0,160}") {
+            let expected = {
+                let trimmed = raw.trim();
+                trimmed.len() == 64 && trimmed.bytes().all(|byte| byte.is_ascii_hexdigit())
+            };
+            let parsed = parse_sha256_hex_32(&raw);
+            prop_assert_eq!(parsed.is_ok(), expected);
+            if let Ok(bytes) = parsed {
+                prop_assert_eq!(to_hex_lower(&bytes), raw.trim().to_ascii_lowercase());
+            }
+        }
+
+        #[test]
+        fn normalize_zip_name_is_idempotent_and_relative(raw in ".*") {
+            let once = normalize_zip_name(&raw);
+            prop_assert_eq!(&once, &normalize_zip_name(&once));
+            prop_assert!(!once.contains('\\'));
+            prop_assert!(!once.starts_with('/'));
+            prop_assert!(!once.starts_with("./"));
+        }
+
+        #[test]
+        fn url_scheme_checks_are_case_and_whitespace_insensitive(path in ".*") {
+            let http = format!("http://{path}");
+            let https = format!("https://{path}");
+            prop_assert!(is_http_url(&http));
+            prop_assert!(!is_https_url(&http));
+            prop_assert!(is_http_url(&https));
+            prop_assert!(is_https_url(&https));
+
+            for text in [http, https] {
+                prop_assert!(is_http_url(&text.to_ascii_uppercase()));
+                let padded = format!("  {text}\t");
+                prop_assert!(is_http_url(&padded));
+            }
+            // https 是 http 的子集：任何被认成 https 的文本都必须先被认成 http。
+            if is_https_url(&path) {
+                prop_assert!(is_http_url(&path));
+            }
+        }
+    }
+
+    #[test]
+    fn normalize_zip_name_collapses_interleaved_prefixes() {
+        // 回归：`.//a` / `./\\a` 曾只剥一轮前缀，留下 `/a`。
+        for raw in [".//a", "./\\a", "//a", "/./a", "././a", ".\\/a"] {
+            let normalized = normalize_zip_name(raw);
+            assert_eq!(normalized, "a", "raw={raw:?}");
+            assert_eq!(normalize_zip_name(&normalized), normalized);
+        }
     }
 }
