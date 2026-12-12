@@ -1,0 +1,20 @@
+# 轻量界面直连档：eucli-inst 租约内拉起 Vite 开发服务。
+# 端口、临时目录与依赖预构建缓存全部来自租约；[protect] 要求运行前后源码工作区状态不变。
+version = 1
+app = "fast-window-ui-light"
+
+[resources]
+ports = ["web"]
+
+[env]
+FAST_WINDOW_BROWSER_DIRECT = "1"
+FAST_WINDOW_DEV_SERVER_PORT = "{{port.web}}"
+FAST_WINDOW_VITE_CACHE_DIR = "{{dir.temp}}/vite-cache"
+
+[[process]]
+name = "vite"
+cmd = ["node", "scripts/dev-web-harness.mjs"]
+ready = { http = "http://127.0.0.1:{{port.web}}/", timeout_ms = 60000 }
+
+[protect]
+git_clean = true

@@ -1,0 +1,24 @@
+# 真实静默桌面宿主档：eucli-inst 租约内托管 launch-host-silent.mjs。
+# 宿主二进制复制到租约临时目录后再启动；数据、WebView2 与 Dev 控制台端口全部落在租约内。
+# host_binary 由验证器通过 `--var host_binary=<编译产物绝对路径>` 注入。
+version = 1
+app = "fast-window-host-silent"
+
+[resources]
+ports = ["cdp", "dev_console"]
+
+[env]
+FAST_WINDOW_HOST_BINARY = "{{var.host_binary}}"
+FAST_WINDOW_INSTANCE = "{{instance}}"
+FAST_WINDOW_HOST_CDP_PORT = "{{port.cdp}}"
+FAST_WINDOW_HOST_DEV_CONSOLE_PORT = "{{port.dev_console}}"
+FAST_WINDOW_HOST_LEASE_DATA_DIR = "{{dir.data}}"
+FAST_WINDOW_HOST_LEASE_TEMP_DIR = "{{dir.temp}}"
+
+[[process]]
+name = "host"
+cmd = ["node", "scripts/launch-host-silent.mjs"]
+ready = { http = "http://127.0.0.1:{{port.dev_console}}/health", timeout_ms = 60000 }
+
+[protect]
+git_clean = true
