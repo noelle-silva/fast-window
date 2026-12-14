@@ -21,6 +21,7 @@ paths = [
   '''(^|[\\/])dist-ssr[\\/]''',
   # 双 Rust crate 编译输出目录。
   '''(^|[\\/])src-tauri[\\/]target[\\/]''',
+  '''(^|[\\/])fastwindow-cli[\\/]target[\\/]''',
   '''(^|[\\/])FW-dev-cli[\\/]target[\\/]''',
   # 本地临时工作目录。
   '''(^|[\\/])\.tmp[\\/]''',

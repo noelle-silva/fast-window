@@ -1,12 +1,10 @@
-// fw-dev 发布资产的打包：把一个二进制摆成发布所需的三个文件。
+// FastWindow CLI (fwin) 发布资产的打包：把一个二进制摆成发布所需的三个文件。
 //
 // 产物形状与既有条目同构：zip 包 + 裸可执行文件 + SHA256SUMS。
-// 三个文件一起发，是因为使用者可能只取其中一个：
-// 要方便就下 zip，要快就下 exe，要校验就下清单。
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { deflateRawSync } from 'node:zlib'
-import { CLI_BIN_NAME, releaseZipName } from './fw-dev-release.mjs'
+import { CLI_BIN_NAME, releaseZipName } from './fwin-release.mjs'
 import { sha256FileHex } from './host-support.mjs'
 
 /// SHA256SUMS 的文件名：既有条目用的就是这个名字。

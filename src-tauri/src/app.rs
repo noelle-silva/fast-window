@@ -211,6 +211,7 @@ pub(crate) fn builder_tail(builder: tauri::Builder<tauri::Wry>) -> tauri::Builde
             app.manage(Arc::new(AppLifecycleManager::default()));
             app.manage(Arc::new(StoreTaskManager::default()));
             app.manage(Arc::new(HostLifecycleState::default()));
+            app.manage(Arc::new(crate::cli_control::ControlServerManager::default()));
             app.manage(RegisteredAppShortcutState::default());
             app.manage(BrowserWindowState::default());
 
@@ -225,12 +226,11 @@ pub(crate) fn builder_tail(builder: tauri::Builder<tauri::Wry>) -> tauri::Builde
             // WEBVIEW2_USER_DATA_FOLDER，避免覆盖 Dev 控制台或被子应用继承。
             create_main_window(app.handle()).map_err(std::io::Error::other)?;
 
-            // dev 控制台：本地脚本入口。正式宿主 is_dev_profile 恒为 false，不会监听该端口。
-            //
-            // 必须排在数据迁移之后：端口取自宿主配置，而迁移会把旧位置的
-            // app.json 搬到 __app/ 下；抢在迁移前读，拿到的是迁移前的旧值或默认值。
+            // 命令行控制服务（FastWindow CLI / fwin）：正式版与开发版共用同一套入口。
+            // 必须排在数据迁移之后：配置取自 __app/app.json，启动配置 launch.local.json 显式指定端口时自动开启。
+            crate::cli_control::initialize_on_startup(app.handle(), &lifecycle);
+
             if crate::dev_profile::is_dev_profile() {
-                crate::dev_console::server::start(app.handle().clone(), lifecycle);
                 if let Err(error) = crate::dev_console::prewarm_window(app.handle()) {
                     eprintln!("[dev-console] prewarm failed: {error}");
                 }

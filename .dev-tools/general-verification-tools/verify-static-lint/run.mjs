@@ -6,7 +6,7 @@
  *   1. tsc --noEmit
  *   2. eslint .
  *   3. cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
- *   4. cargo clippy --manifest-path FW-dev-cli/Cargo.toml --all-targets -- -D warnings
+ *   4. cargo clippy --manifest-path fastwindow-cli/Cargo.toml --all-targets -- -D warnings
  * `--rust-test` 模式复用同一套零污染保护执行双 crate 单元测试。
  * 任一项失败立即以非 0 退出。
  *
@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url'
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 // 从 .dev-tools/general-verification-tools/verify-static-lint/ 上溯 3 级即仓库根。
 const DEFAULT_ROOT = path.resolve(SCRIPT_DIR, '..', '..', '..')
-const RUST_CRATES = ['src-tauri', 'FW-dev-cli']
+const RUST_CRATES = ['src-tauri', 'fastwindow-cli']
 const SCHEMA_DIR = path.join('src-tauri', 'gen', 'schemas')
 const FRONTEND_DIST_INDEX = path.join('dist', 'index.html')
 const TARGET_DIR_LENGTH_LIMIT = 100
@@ -48,14 +48,14 @@ const FRONTEND_INDEX_PLACEHOLDER = [
 const USAGE = `用法：node run.mjs [选项]
 
 选项：
-  --rust-test  跳过静态检查，仅执行 src-tauri 与 FW-dev-cli 的 cargo test
+  --rust-test  跳过静态检查，仅执行 src-tauri 与 fastwindow-cli 的 cargo test
   -h, --help   显示本帮助
 
 默认模式依次执行 4 项静态检查：
   1. pnpm exec tsc --noEmit
   2. pnpm exec eslint .
   3. cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-  4. cargo clippy --manifest-path FW-dev-cli/Cargo.toml --all-targets -- -D warnings
+  4. cargo clippy --manifest-path fastwindow-cli/Cargo.toml --all-targets -- -D warnings
 
 退出码：全部通过 0，检查失败 1，参数或环境错误 2。`
 

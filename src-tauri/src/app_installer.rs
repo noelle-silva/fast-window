@@ -92,7 +92,7 @@ struct AppPackageSection {
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct AppPackageCommand {
+pub(crate) struct AppPackageCommand {
     id: String,
     title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -175,13 +175,13 @@ pub(crate) struct AppStoreInstallResult {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct InstalledAppInfo {
-    id: String,
-    name: String,
-    version: String,
-    path: String,
-    icon: String,
-    app_kind: String,
-    commands: Vec<AppPackageCommand>,
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) version: String,
+    pub(crate) path: String,
+    pub(crate) icon: String,
+    pub(crate) app_kind: String,
+    pub(crate) commands: Vec<AppPackageCommand>,
 }
 
 pub(crate) struct ExtractedAppPackage {

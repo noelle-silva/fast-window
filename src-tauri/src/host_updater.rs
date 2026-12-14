@@ -18,9 +18,9 @@ const HOST_UPDATE_DIR_NAME: &str = "updates";
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HostUpdateDownloadRequest {
-    version: String,
-    url: String,
-    expected_sha256: String,
+    pub(crate) version: String,
+    pub(crate) url: String,
+    pub(crate) expected_sha256: String,
 }
 
 #[derive(Clone, Deserialize)]

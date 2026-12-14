@@ -16,9 +16,9 @@ node .dev-tools/general-verification-tools/verify-static-lint/run.mjs --rust-tes
 1. `pnpm exec tsc --noEmit`
 2. `pnpm exec eslint .`
 3. `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`
-4. `cargo clippy --manifest-path FW-dev-cli/Cargo.toml --all-targets -- -D warnings`
+4. `cargo clippy --manifest-path fastwindow-cli/Cargo.toml --all-targets -- -D warnings`
 
-`--rust-test` 跳过静态检查，仅执行 `cargo test --manifest-path src-tauri/Cargo.toml` 与 `cargo test --manifest-path FW-dev-cli/Cargo.toml`。
+`--rust-test` 跳过静态检查，仅执行 `cargo test --manifest-path src-tauri/Cargo.toml` 与 `cargo test --manifest-path fastwindow-cli/Cargo.toml`。
 
 ## 零工作区污染保护
 

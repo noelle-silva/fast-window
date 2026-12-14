@@ -38,7 +38,7 @@ export function findRepoRoot(startPath = THIS_DIR) {
     if (
       isFile(path.join(current, 'package.json'))
       && isFile(path.join(current, 'src-tauri', 'Cargo.toml'))
-      && isFile(path.join(current, 'FW-dev-cli', 'Cargo.toml'))
+      && isFile(path.join(current, 'fastwindow-cli', 'Cargo.toml'))
     ) {
       return current
     }
