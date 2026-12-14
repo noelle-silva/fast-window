@@ -2,7 +2,8 @@ use std::path::PathBuf;
 
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-pub(crate) mod server;
+use crate::cli_control::config::ControlPortSource;
+use crate::cli_control::CliControlStatusView;
 
 pub(crate) const DEV_CONSOLE_WINDOW_LABEL: &str = "dev-console";
 const DEV_CONSOLE_URL: &str = "index.html";
@@ -22,44 +23,45 @@ pub(crate) fn dev_console_open(app: AppHandle) -> Result<(), String> {
     ensure_window(&app)
 }
 
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DevConsoleServerStatus {
+    pub(crate) port: u16,
+    pub(crate) listening: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) error: Option<String>,
+}
+
 #[tauri::command]
-pub(crate) fn dev_console_server_status() -> Option<server::DevConsoleServerStatus> {
-    server::status().cloned()
+pub(crate) fn dev_console_server_status(app: AppHandle) -> Option<DevConsoleServerStatus> {
+    let view = crate::cli_control::current_status_view(&app);
+    Some(DevConsoleServerStatus {
+        port: view.active_port.unwrap_or(view.port),
+        listening: view.listening,
+        error: view.error,
+    })
 }
 
 /// 端口配置视图：`port` 是当前生效的值，`activePort` 是本次实际监听的值。
-///
-/// 两者分开是有意的：改完配置必须重启宿主才生效，
-/// 只显示一个数字会让人以为改完立刻生效了。
-///
-/// `source` 说明这个号是谁定的：启动配置按分支指定时，宿主配置改不动它，
-/// 面板必须据此只读展示，否则使用者会在面板里改一处、被另一处静默盖住。
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DevConsolePortView {
     port: u16,
     active_port: Option<u16>,
     default_port: u16,
-    source: server::DevConsolePortSource,
+    source: ControlPortSource,
     /// 由启动配置指定时，面板展示的文件名（不含目录，避免泄漏本机路径）。
     launch_config_file: Option<String>,
 }
 
 impl DevConsolePortView {
-    fn from_resolved(resolved: server::ResolvedDevConsolePort) -> Self {
+    fn from_status(view: CliControlStatusView) -> Self {
         DevConsolePortView {
-            port: resolved.port,
-            active_port: server::status()
-                .filter(|status| status.listening)
-                .map(|status| status.port),
-            default_port: server::DEFAULT_DEV_CONSOLE_PORT,
-            source: resolved.source,
-            launch_config_file: match resolved.source {
-                server::DevConsolePortSource::LaunchConfig => {
-                    Some(crate::launch_config::LAUNCH_CONFIG_FILE.to_string())
-                }
-                _ => None,
-            },
+            port: view.port,
+            active_port: view.active_port,
+            default_port: view.default_port,
+            source: view.port_source,
+            launch_config_file: view.launch_config_file,
         }
     }
 }
@@ -67,18 +69,16 @@ impl DevConsolePortView {
 #[tauri::command]
 pub(crate) fn dev_console_port_get(app: AppHandle) -> Result<DevConsolePortView, String> {
     crate::dev_profile::ensure_dev_profile()?;
-    Ok(DevConsolePortView::from_resolved(server::resolved_port(
-        &app,
-    )))
+    Ok(DevConsolePortView::from_status(
+        crate::cli_control::current_status_view(&app),
+    ))
 }
 
 #[tauri::command]
 pub(crate) fn dev_console_port_set(app: AppHandle, port: u16) -> Result<DevConsolePortView, String> {
     crate::dev_profile::ensure_dev_profile()?;
-    server::save_configured_port(&app, port)?;
-    Ok(DevConsolePortView::from_resolved(server::resolved_port(
-        &app,
-    )))
+    let view = crate::cli_control::cli_control_set_port(app, port)?;
+    Ok(DevConsolePortView::from_status(view))
 }
 
 /// 启动阶段先把窗口建好并藏起来。

@@ -8,7 +8,8 @@
 |---|---|---|
 | [docs/README.md](docs/README.md) | 架构与专题文档总入口（开发与验证、侧车与双模架构、能力联动体系、旧版插件与代理网关） | 理解平台整体设计、接入 v5 App 或修改能力/插件边界时 |
 | [.dev-tools/README.md](.dev-tools/README.md) | 开发工具与通用验证原子（静态检查、密钥扫描、分支适配器） | 执行提交前自检或调整仓内验证命令时 |
-| [launch/README.md](launch/README.md) | 多实例与 CF 分支隔离启动配置（`launch.local.json`） | 配置多开端口、隔离数据目录或对接 Dev 控制台时 |
+| [launch/README.md](launch/README.md) | 多实例与 CF 分支隔离启动配置（`launch.local.json`） | 配置多开端口、隔离数据目录或对接控制端口时 |
+| [fastwindow-cli/README.md](fastwindow-cli/README.md) | FastWindow CLI（`fwin`）独立命令行控制客户端 | 在正式版或 AI 代理中通过命令行管理宿主、应用、商店与能力时 |
 
 ## 环境要求
 
@@ -139,69 +140,22 @@ pnpm run tauri -- build
 
 使用 App 能力无需在宿主额外登记。详见 [App 能力发布、消费与联动体系](docs/capability-system.md)。
 
-## Dev 控制台与 fw-dev 命令行
+## 命令行控制服务与 FastWindow CLI（`fwin`）
 
-dev 宿主（`FAST_WINDOW_HOST_PROFILE=dev` + debug 构建）会额外开放两样东西：
+Fast Window 正式版与开发版共用同一套本机回环 HTTP 控制面（默认关闭，可在 **设置 → 常规 → 命令行控制服务** 一键开启并即时生效；分支启动配置 `launch/launch.local.json` 显式指定 `devConsolePort` 时自动按该端口启用并锁定）。
 
-- **Dev 控制台窗口**：设置 → Dev → 打开 Dev 控制台，输入短命令调度宿主下的应用。
-- **本地脚本入口**：`127.0.0.1:47821`，同一套动作的 HTTP 入口。
+配套命令行工具为独立 Rust 工程 **FastWindow CLI**（命令 `fwin`，源码见 [fastwindow-cli/README.md](fastwindow-cli/README.md)），覆盖应用启停/注册与配置修改、商店安装更新、服务应用配置、子应用能力 API 调用与宿主设置/窗口控制，全面支持 `--json`、语义化退出码、`--*-file -` 标准输入通道、`--dry-run` 与 `fwin guide` 体系指南。
 
-两条入口共用 `host_actions` 这一份调度事实源，动作语义只在一处定义。
+开发构建（`FAST_WINDOW_HOST_PROFILE=dev` + debug）另在「设置 → Dev」提供独立 Dev 控制台窗口，与 `fwin` 共享同一套宿主调度事实源。
 
-### 端口可配置
+### 发布 FastWindow CLI（`fwin`）
 
-端口默认 `47821`，两侧各自持有一份配置、互不读取：
-
-- 宿主侧：设置 → Dev → 脚本入口端口，保存后**重启宿主**生效。
-- CLI 侧：`fw-dev config set-port <端口>`，或单次用 `--port <端口>`。
-
-改了一侧后把另一侧设成同一个值即可连通。端口被占用时宿主启动失败并如实报错，不会静默换端口——脚本需要一个确定的地址。
-
-分支开发时，宿主侧的端口还可以由 `launch/launch.local.json` 的 `devConsolePort` 指定：这一项由 `eucli-cf` 开分支时分配，优先级高于面板里的设置，面板会锁定输入并说明来源。这样多个分支同时跑时，各自的 Dev 控制台端口互不重复。详见 [launch/README.md](launch/README.md)。
-
-**因此开发分支通常连不上默认端口**：先用 `fw-dev --port <该分支的 devConsolePort>` 或 `fw-dev config set-port <该值>` 对齐。`fw-dev` 不读那份文件，只认自己的 `config.toml` 与命令行参数。
-
-### fw-dev 命令行
-
-`FW-dev-cli/` 是纯客户端，只把输入翻译成 HTTP 请求，不含任何动作语义。它是独立的 Rust 工程，与宿主分开构建：
+`fwin` 不随宿主 MSI 出包，按 `fastwindow-cli/Cargo.toml` 版本单独发布到 `eucli-cli-release`：
 
 ```bash
-cargo build --release --manifest-path FW-dev-cli/Cargo.toml   # 产物：FW-dev-cli/target/release/fw-dev.exe
-cargo test --manifest-path FW-dev-cli/Cargo.toml              # 单元测试 + 本地 HTTP 契约测试
+pnpm run fwin:release:dry   # 编译、打包、预演发布（不上传、不改索引）
+pnpm run fwin:release       # 正式发布
 ```
-
-常用命令：
-
-```bash
-fw-dev health                  # 宿主是否在线
-fw-dev apps                    # 已注册应用与运行态
-fw-dev stop venera             # 温和停止
-fw-dev kill venera             # 强制停止
-fw-dev register <exe 路径>      # 注册一个已安装应用
-fw-dev config show             # 查看当前端口配置
-fw-dev config set-port 50001   # 改 CLI 自己的端口
-```
-
-`register` 的目标是**已安装应用的入口 exe**：宿主会向上找到该应用的 `fw-app.json`，校验身份与 `windowsExecutable` 后写入注册表。它既能从 CLI 调用，也能直接从 Dev 控制台或 `curl` 走 HTTP：
-
-```bash
-curl -X POST http://127.0.0.1:47821/actions \
-  -H "Content-Type: application/json" \
-  -d '{"action":"register","target":"D:\\apps\\venera\\venera.exe"}'
-```
-
-### 发布 fw-dev
-
-`fw-dev` 不随宿主出包，单独发布到 `eucli-cli-release`。版本号即发布依据：要发新版本就先改 `FW-dev-cli/Cargo.toml` 的 `version`，脚本不替你决定版本。
-
-```bash
-pnpm run fw-dev:release:dry   # 编译、打包、预演发布（不上传、不改索引）
-pnpm run fw-dev:release       # 真发
-```
-
-脚本只做工程内那部分——读版本、编译、把产物摆成 zip + exe + SHA256SUMS 三个资产；上传与索引维护交给 `eucli-release`，它自己算哈希并保证「资产与索引」一起成立。产物名与索引里的既有条目同构（如 `fw-dev-v0.1.1-win32-x64.zip`）。
-
-前置条件是 `eucli-release` 可用且 target `eucli-cli` 已配置，脚本会先检查再动手。
 
 <!-- edm-dep: package.json @ 8c08ed308ff8 -->
 <!-- edm-dep: src-tauri/Cargo.toml @ 8c08ed308ff8 -->

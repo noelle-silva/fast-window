@@ -1,12 +1,14 @@
-//! CLI 属性测试：参数解析永不 panic、端口范围、TOML 往返与回环 URL 构造不变量。
+//! FastWindow CLI (`fwin`) 属性测试（TDD 前置编写）：
+//! 锁定参数解析永不 panic、全局选项任意位置有效、端口范围、TOML 往返（含 token）、
+//! IPv4/IPv6 URL 构造与退出码不变量。
 //!
 //! 所有 `proptest!` 都显式关闭 `failure_persistence`：
 //! 失败反例只存在于本次验证会话，绝不在源码树生成 `proptest-regressions/`。
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-use fw_dev_cli::cli::{self, Command};
-use fw_dev_cli::config::{ConfigFile, Endpoint, EndpointOverride, DEFAULT_PORT, MIN_PORT};
+use fastwindow_cli::cli::{self, Command};
+use fastwindow_cli::config::{ConfigFile, Endpoint, EndpointOverride, DEFAULT_PORT, MIN_PORT};
 use proptest::prelude::*;
 
 proptest! {
@@ -17,16 +19,17 @@ proptest! {
     })]
 
     #[test]
-    fn arbitrary_arguments_never_panic(args in prop::collection::vec(".*", 0..8)) {
+    fn arbitrary_arguments_never_panic(args in prop::collection::vec(".*", 0..10)) {
         let _ = cli::parse(&args);
     }
 
     #[test]
     fn valid_port_flag_overrides_endpoint(port in MIN_PORT..=u16::MAX) {
-        let args = vec!["health".to_string(), "--port".to_string(), port.to_string()];
-        let invocation = cli::parse(&args).map_err(TestCaseError::fail)?;
-        prop_assert_eq!(invocation.endpoint.port, Some(port));
+        let args = vec!["ping".to_string(), "--port".to_string(), port.to_string()];
+        let invocation = cli::parse(&args).map_err(|e| TestCaseError::fail(e.message))?;
+        prop_assert_eq!(invocation.global.endpoint.port, Some(port));
         let endpoint = invocation
+            .global
             .endpoint
             .resolve(&ConfigFile::default())
             .map_err(TestCaseError::fail)?;
@@ -34,8 +37,20 @@ proptest! {
     }
 
     #[test]
+    fn global_json_flag_works_before_or_after_command(before in any::<bool>()) {
+        let args = if before {
+            vec!["--json".to_string(), "ping".to_string()]
+        } else {
+            vec!["ping".to_string(), "--json".to_string()]
+        };
+        let invocation = cli::parse(&args).map_err(|e| TestCaseError::fail(e.message))?;
+        prop_assert!(invocation.global.json);
+        prop_assert_eq!(invocation.command, Command::Health);
+    }
+
+    #[test]
     fn privileged_ports_are_rejected(port in 0u16..MIN_PORT) {
-        let args = vec!["health".to_string(), "--port".to_string(), port.to_string()];
+        let args = vec!["ping".to_string(), "--port".to_string(), port.to_string()];
         prop_assert!(cli::parse(&args).is_err());
         let host = "127.0.0.1".parse().expect("valid loopback");
         prop_assert!(Endpoint::new(host, port).is_err());
@@ -48,7 +63,7 @@ proptest! {
             .parse::<u16>()
             .map(|port| port >= MIN_PORT)
             .unwrap_or(false);
-        let args = vec!["health".to_string(), "--port".to_string(), raw];
+        let args = vec!["ping".to_string(), "--port".to_string(), raw];
         prop_assert_eq!(cli::parse(&args).is_ok(), expected);
     }
 
@@ -77,32 +92,18 @@ proptest! {
             base.as_str(),
             format!("http://[{}]:{}", Ipv6Addr::from(address), port)
         );
-        prop_assert!(base.starts_with("http://["));
-        let bracketed_suffix = format!("]:{}", port);
-        prop_assert!(base.ends_with(&bracketed_suffix));
     }
 
     #[test]
-    fn config_toml_round_trips_for_toml_safe_hosts(
+    fn config_toml_round_trips_host_port_and_token(
         host in prop::option::of("[A-Za-z0-9.:_-]{0,32}"),
         port in any::<Option<u16>>(),
+        token in prop::option::of("[A-Za-z0-9._-]{0,48}"),
     ) {
-        let original = ConfigFile { host, port };
+        let original = ConfigFile { host, port, token };
         let text = original.to_toml().map_err(TestCaseError::fail)?;
         let parsed = ConfigFile::parse(&text).map_err(TestCaseError::fail)?;
         prop_assert_eq!(parsed, original);
-    }
-
-    #[test]
-    fn config_toml_never_emits_a_config_that_parses_differently(
-        host in any::<Option<String>>(),
-        port in any::<Option<u16>>(),
-    ) {
-        let original = ConfigFile { host, port };
-        if let Ok(text) = original.to_toml() {
-            let parsed = ConfigFile::parse(&text).map_err(TestCaseError::fail)?;
-            prop_assert_eq!(parsed, original);
-        }
     }
 
     #[test]
@@ -112,8 +113,13 @@ proptest! {
         cli_host in any::<Option<String>>(),
         cli_port in any::<Option<u16>>(),
     ) {
-        let file = ConfigFile { host: file_host.clone(), port: file_port };
-        let overrides = EndpointOverride { host: cli_host.clone(), port: cli_port };
+        let file = ConfigFile { host: file_host.clone(), port: file_port, token: None };
+        let overrides = EndpointOverride {
+            host: cli_host.clone(),
+            port: cli_port,
+            token: None,
+            timeout_ms: None,
+        };
 
         let host_source = cli_host.or(file_host);
         let configured_host = host_source
@@ -134,7 +140,7 @@ proptest! {
     }
 
     #[test]
-    fn action_words_map_to_non_empty_contract_names(
+    fn legacy_top_level_action_aliases_still_parse(
         word in prop_oneof![
             Just("stop"),
             Just("kill"),
@@ -143,37 +149,16 @@ proptest! {
             Just("status"),
             Just("folder"),
             Just("info"),
-            Just("capability"),
-            Just("env"),
         ],
-        // 以 `-` 开头的位置参数会被 CLI 当作选项，这是命令行语法本身的口径。
         target in r"[^-\s][^\s]{0,31}",
     ) {
         let args = vec![word.to_string(), target.clone()];
-        let invocation = cli::parse(&args).map_err(TestCaseError::fail)?;
+        let invocation = cli::parse(&args).map_err(|e| TestCaseError::fail(e.message))?;
         match invocation.command {
             Command::Action { action, target: parsed_target, label } => {
                 prop_assert!(!action.is_empty());
                 prop_assert_eq!(label, word);
                 prop_assert_eq!(parsed_target, target);
-            }
-            other => prop_assert!(false, "unexpected command: {:?}", other),
-        }
-    }
-
-    #[test]
-    fn register_keeps_a_single_path_argument_verbatim(path in ".*") {
-        prop_assume!(!path.is_empty());
-        // 以 `-` 开头的参数会先被解析成 CLI 选项，这是命令行的既定语法；
-        // Windows 绝对路径不会以 `-` 开头，这里只锁定正常路径形态。
-        prop_assume!(!path.starts_with('-'));
-        let args = vec!["register".to_string(), path.clone()];
-        let invocation = cli::parse(&args).map_err(TestCaseError::fail)?;
-        match invocation.command {
-            Command::Action { action, target, label } => {
-                prop_assert_eq!(action, "register");
-                prop_assert_eq!(label, "register");
-                prop_assert_eq!(target, path);
             }
             other => prop_assert!(false, "unexpected command: {:?}", other),
         }

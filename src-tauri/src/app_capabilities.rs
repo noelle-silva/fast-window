@@ -119,26 +119,26 @@ pub(crate) fn build_control_request_options(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AppCapabilityInvokeRequest {
-    app: RegisteredAppLaunchConfig,
-    capability_id: String,
+    pub(crate) app: RegisteredAppLaunchConfig,
+    pub(crate) capability_id: String,
     #[serde(default)]
-    input: serde_json::Value,
+    pub(crate) input: serde_json::Value,
     #[serde(default)]
-    config: serde_json::Value,
+    pub(crate) config: serde_json::Value,
     #[serde(default)]
-    launch_options: AppLaunchOptions,
+    pub(crate) launch_options: AppLaunchOptions,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AppCapabilityOptionsRequest {
-    app: RegisteredAppLaunchConfig,
-    capability_id: String,
-    option_source: String,
+    pub(crate) app: RegisteredAppLaunchConfig,
+    pub(crate) capability_id: String,
+    pub(crate) option_source: String,
     #[serde(default)]
-    config: serde_json::Value,
+    pub(crate) config: serde_json::Value,
     #[serde(default)]
-    launch_policy: AppCapabilityLaunchPolicy,
+    pub(crate) launch_policy: AppCapabilityLaunchPolicy,
 }
 
 #[derive(Deserialize)]

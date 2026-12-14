@@ -57,7 +57,7 @@ export default defineConfig(({ command }) => {
       watch: {
         ignored: [
           '**/src-tauri/**',
-          '**/FW-dev-cli/**',
+          '**/fastwindow-cli/**',
           '**/plugins/**',
           '**/dist/**',
           '**/.tmp/**',

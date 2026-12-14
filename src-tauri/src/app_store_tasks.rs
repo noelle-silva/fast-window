@@ -73,20 +73,20 @@ pub(crate) struct StoreTaskProgress {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct StoreTaskSnapshot {
-    app_id: String,
-    app_name: String,
-    action: StoreTaskAction,
-    phase: StoreTaskPhase,
-    status: StoreTaskStatus,
-    cancel_requested: bool,
+    pub(crate) app_id: String,
+    pub(crate) app_name: String,
+    pub(crate) action: StoreTaskAction,
+    pub(crate) phase: StoreTaskPhase,
+    pub(crate) status: StoreTaskStatus,
+    pub(crate) cancel_requested: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    progress: Option<StoreTaskProgress>,
+    pub(crate) progress: Option<StoreTaskProgress>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    error: Option<String>,
-    started_at_ms: u64,
-    updated_at_ms: u64,
+    pub(crate) error: Option<String>,
+    pub(crate) started_at_ms: u64,
+    pub(crate) updated_at_ms: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    finished_at_ms: Option<u64>,
+    pub(crate) finished_at_ms: Option<u64>,
 }
 
 /// 任务事件载荷：更新携带任务快照，清除携带被移除的条目 id，两者互斥。
@@ -115,14 +115,14 @@ pub(crate) struct StoreTaskManager {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct StoreTaskStartRequest {
-    action: StoreTaskAction,
-    url: String,
-    expected_sha256: String,
-    expected_id: String,
-    expected_version: String,
-    app_name: String,
+    pub(crate) action: StoreTaskAction,
+    pub(crate) url: String,
+    pub(crate) expected_sha256: String,
+    pub(crate) expected_id: String,
+    pub(crate) expected_version: String,
+    pub(crate) app_name: String,
     #[serde(default)]
-    install_dir: Option<String>,
+    pub(crate) install_dir: Option<String>,
 }
 
 /// 启动前的完整执行计划：准备阶段失败会在创建任务之前直接返回错误。
@@ -399,6 +399,40 @@ fn ensure_not_canceled(cancel: &AtomicBool) -> Result<(), String> {
     }
 }
 
+pub(crate) fn start_store_task_inner(
+    app: AppHandle,
+    manager: Arc<StoreTaskManager>,
+    lifecycle: Arc<AppLifecycleManager>,
+    req: StoreTaskStartRequest,
+) -> Result<StoreTaskSnapshot, String> {
+    let plan = build_plan(&app, req)?;
+    let snapshot = manager.begin(&app, &plan)?;
+    tauri::async_runtime::spawn(run_store_task(app, manager, lifecycle, plan));
+    Ok(snapshot)
+}
+
+pub(crate) fn cancel_store_task_inner(
+    app: &AppHandle,
+    manager: &StoreTaskManager,
+    app_id: &str,
+) -> Result<StoreTaskSnapshot, String> {
+    let id = normalize_task_app_id(app_id)?;
+    manager.cancel(app, &id)
+}
+
+pub(crate) fn list_store_tasks_inner(manager: &StoreTaskManager) -> Vec<StoreTaskSnapshot> {
+    manager.list()
+}
+
+pub(crate) fn dismiss_store_task_inner(
+    app: &AppHandle,
+    manager: &StoreTaskManager,
+    app_id: &str,
+) -> Result<(), String> {
+    let id = normalize_task_app_id(app_id)?;
+    manager.dismiss(app, &id)
+}
+
 #[tauri::command]
 pub(crate) fn app_store_task_start(
     app: AppHandle,
@@ -406,12 +440,7 @@ pub(crate) fn app_store_task_start(
     lifecycle: tauri::State<'_, Arc<AppLifecycleManager>>,
     req: StoreTaskStartRequest,
 ) -> Result<StoreTaskSnapshot, String> {
-    let plan = build_plan(&app, req)?;
-    let manager = manager.inner().clone();
-    let snapshot = manager.begin(&app, &plan)?;
-    let lifecycle = lifecycle.inner().clone();
-    tauri::async_runtime::spawn(run_store_task(app, manager, lifecycle, plan));
-    Ok(snapshot)
+    start_store_task_inner(app, manager.inner().clone(), lifecycle.inner().clone(), req)
 }
 
 #[tauri::command]
@@ -420,15 +449,14 @@ pub(crate) fn app_store_task_cancel(
     manager: tauri::State<'_, Arc<StoreTaskManager>>,
     app_id: String,
 ) -> Result<StoreTaskSnapshot, String> {
-    let id = normalize_task_app_id(&app_id)?;
-    manager.inner().cancel(&app, &id)
+    cancel_store_task_inner(&app, manager.inner(), &app_id)
 }
 
 #[tauri::command]
 pub(crate) fn app_store_task_list(
     manager: tauri::State<'_, Arc<StoreTaskManager>>,
 ) -> Vec<StoreTaskSnapshot> {
-    manager.inner().list()
+    list_store_tasks_inner(manager.inner())
 }
 
 #[tauri::command]
@@ -437,8 +465,7 @@ pub(crate) fn app_store_task_dismiss(
     manager: tauri::State<'_, Arc<StoreTaskManager>>,
     app_id: String,
 ) -> Result<(), String> {
-    let id = normalize_task_app_id(&app_id)?;
-    manager.inner().dismiss(&app, &id)
+    dismiss_store_task_inner(&app, manager.inner(), &app_id)
 }
 
 async fn run_store_task(

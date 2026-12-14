@@ -4,7 +4,7 @@
  * 构建口径（与阶段二规格一致）：
  *   - 前端：pnpm run build → dist/（被 src-tauri 默认 custom-protocol 内嵌）；
  *   - 宿主：cargo build --manifest-path src-tauri/Cargo.toml（debug + 默认 custom-protocol）；
- *   - CLI：cargo build --manifest-path FW-dev-cli/Cargo.toml（debug）。
+ *   - CLI：cargo build --manifest-path fastwindow-cli/Cargo.toml（debug）。
  *
  * 零污染保护：
  *   - tauri-build 可能重写受版本控制的 src-tauri/gen/schemas/*.json，
@@ -45,10 +45,10 @@ const HOST_SOURCE_ENTRIES = [
   SCHEMA_DIR,
 ]
 
-const FW_DEV_SOURCE_ENTRIES = [
-  path.join('FW-dev-cli', 'src'),
-  path.join('FW-dev-cli', 'Cargo.toml'),
-  path.join('FW-dev-cli', 'Cargo.lock'),
+const FWIN_SOURCE_ENTRIES = [
+  path.join('fastwindow-cli', 'src'),
+  path.join('fastwindow-cli', 'Cargo.toml'),
+  path.join('fastwindow-cli', 'Cargo.lock'),
 ]
 
 function latestMtime(candidate) {
@@ -94,7 +94,7 @@ export function resolveCargoTargetDir(root, crate) {
 export function resolveBinaryPaths(root) {
   return {
     fastWindowExe: path.join(resolveCargoTargetDir(root, 'src-tauri'), 'debug', 'fast-window.exe'),
-    fwDevExe: path.join(resolveCargoTargetDir(root, 'FW-dev-cli'), 'debug', 'fw-dev.exe'),
+    fwDevExe: path.join(resolveCargoTargetDir(root, 'fastwindow-cli'), 'debug', 'fwin.exe'),
     distIndex: path.join(root, FRONTEND_DIST_INDEX),
   }
 }
@@ -200,7 +200,7 @@ export function ensureFrontendBuild(root, { force = false } = {}) {
 
 export function ensureRustBinary(root, crate, { force = false, sourceEntries, validateSchemas = false } = {}) {
   const targetDir = resolveCargoTargetDir(root, crate)
-  const binaryName = crate === 'FW-dev-cli' ? 'fw-dev.exe' : 'fast-window.exe'
+  const binaryName = crate === 'fastwindow-cli' ? 'fwin.exe' : 'fast-window.exe'
   const binaryPath = path.join(targetDir, 'debug', binaryName)
   const latestSource = latestMtimeOf(root, sourceEntries)
   if (!force && mtimeOf(binaryPath) >= latestSource && mtimeOf(binaryPath) > 0) {
@@ -246,8 +246,8 @@ export function ensureHostBinaries(root, { skipBuild = false } = {}) {
     sourceEntries: HOST_SOURCE_ENTRIES,
     validateSchemas: true,
   })
-  const cli = ensureRustBinary(root, 'FW-dev-cli', {
-    sourceEntries: FW_DEV_SOURCE_ENTRIES,
+  const cli = ensureRustBinary(root, 'fastwindow-cli', {
+    sourceEntries: FWIN_SOURCE_ENTRIES,
   })
   return {
     fastWindowExe: host.binaryPath,

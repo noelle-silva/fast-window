@@ -2,7 +2,7 @@
 
 # verify-host-silent：真实静默桌面宿主实机档
 
-在 `eucli-inst` 隔离租约内启动真实 `fast-window.exe`（debug + 内嵌 `dist`）与真实 `fw-dev.exe`，验证宿主静默运行、WebView2 实机挂载、数据落点隔离，以及 `fw-dev` 的注册正/负向闭环。
+在 `eucli-inst` 隔离租约内启动真实 `fast-window.exe`（debug + 内嵌 `dist`）与真实 `fwin.exe`，验证宿主静默运行、WebView2 实机挂载、数据落点隔离，以及 `fwin` 的注册正/负向闭环。
 
 ## 入口
 
@@ -27,7 +27,7 @@ node .dev-tools/general-verification-tools/verify-host-silent/run.mjs --skip-bui
 
 1. `pnpm run build` → `dist/`（被 `src-tauri` 默认 `custom-protocol` 内嵌）；
 2. `cargo build --manifest-path src-tauri/Cargo.toml` → debug 宿主，保留默认特性以支持 `FAST_WINDOW_HOST_PROFILE=dev`；
-3. `cargo build --manifest-path FW-dev-cli/Cargo.toml` → `fw-dev.exe`。
+3. `cargo build --manifest-path fastwindow-cli/Cargo.toml` → `fwin.exe`。
 
 工作树过深时自动把 `CARGO_TARGET_DIR` 重定向到系统临时目录，规避 Windows `MAX_PATH`；编译期间若 `tauri-build` 改写受版本控制的 `src-tauri/gen/schemas/*.json`，结束后按字节恢复。源码仓跟踪文件永不被改写。
 
@@ -36,8 +36,8 @@ node .dev-tools/general-verification-tools/verify-host-silent/run.mjs --skip-bui
 1. **静默**：宿主进程树（`fast-window.exe` + `msedgewebview2.exe`）的 Win32 顶层可见窗口数为 0（窗口探针排除 tao 内部事件窗口与系统输入指示器浮层）；
 2. **实机挂载**：WebView2 CDP 连接成功，页面存在 `__TAURI_INTERNALS__`，0 个 `console.error`、0 个未捕获 `pageerror`；
 3. **隔离**：宿主二进制复制到租约 `host-app/` 后再启动，进程树不含源码仓路径；`data/`、`webview2/`、注册表全部落在租约 `dataDir` 内；源码仓根不出现运行期目录；
-4. **`fw-dev` 正向**：`health` 报告 `listening` 与正确端口；`apps` 初始为空；在租约临时目录构造带合法 `fw-app.json` 的合成 v5 应用，`register` 成功，`apps` 可见且注册表落盘在租约目录；
-5. **`fw-dev` 负向**：缺失 `fw-app.json` 与声明身份不匹配的包均被明确拒收、非 0 退出，且既有注册表字节不变；
+4. **`fwin` 正向**：`health` 报告控制服务在线与正确端口；`apps` 初始为空；在租约临时目录构造带合法 `fw-app.json` 的合成 v5 应用，`register` 成功，`apps` 可见且注册表落盘在租约目录；
+5. **`fwin` 负向**：缺失 `fw-app.json` 与声明身份不匹配的包均被明确拒收、非 0 退出，且既有注册表字节不变；
 6. **回收**：CDP 与 Dev 控制台端口关闭、租约归零、进程树退净、源码工作区 `git status` 前后一致。
 
 ## 隔离机制

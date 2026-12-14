@@ -8,11 +8,11 @@
 
 | 工具 | 干嘛的 | 入口 |
 | --- | --- | --- |
-| [verify-static-lint](verify-static-lint/README.md) | 统一静态检查：`tsc --noEmit`、`eslint .`、`src-tauri` 与 `FW-dev-cli` 双 Rust crate `cargo clippy -- -D warnings`；`--rust-test` 执行双 crate 单元测试 | `node .dev-tools/general-verification-tools/verify-static-lint/run.mjs` |
+| [verify-static-lint](verify-static-lint/README.md) | 统一静态检查：`tsc --noEmit`、`eslint .`、`src-tauri` 与 `fastwindow-cli` 双 Rust crate `cargo clippy -- -D warnings`；`--rust-test` 执行双 crate 单元测试 | `node .dev-tools/general-verification-tools/verify-static-lint/run.mjs` |
 | [verify-secret-scan](verify-secret-scan/README.md) | 基于 gitleaks 的静态密钥扫描，覆盖工作树、暂存区与全量历史 | `node .dev-tools/general-verification-tools/verify-secret-scan/run.mjs` |
 | [verify-ui-light](verify-ui-light/README.md) | `eucli-inst` 租约内的轻量界面直连档：受控浏览器适配层 + 无头 CDP 验证主页应用与快捷入口搜索、设置、应用商店与应用注册视图 | `node .dev-tools/general-verification-tools/verify-ui-light/run.mjs` |
 | [verify-ui-property](verify-ui-property/README.md) | `eucli-inst` 租约内的固定种子 UI 状态机探索：主页搜索、列表点击、各宿主页与设置页签随机转移，每步核验根容器非空与 0 console error / 0 pageerror | `node .dev-tools/general-verification-tools/verify-ui-property/run.mjs` |
-| [verify-host-silent](verify-host-silent/README.md) | `eucli-inst` 租约内的真实静默桌面宿主实机档：0 可见窗口、WebView2 CDP、数据隔离与真实 `fw-dev` 注册正/负向闭环 | `node .dev-tools/general-verification-tools/verify-host-silent/run.mjs` |
+| [verify-host-silent](verify-host-silent/README.md) | `eucli-inst` 租约内的真实静默桌面宿主实机档：0 可见窗口、WebView2 CDP、数据隔离与真实 `fwin` 注册正/负向闭环 | `node .dev-tools/general-verification-tools/verify-host-silent/run.mjs` |
 | [verify-testdata](verify-testdata/README.md) | `eucli-inst` 租约内的测试数据端到端验证：生成器契约自检、`showcase` 真实宿主装载与界面展示、故障样本负向注册与注册表零篡改 | `node .dev-tools/general-verification-tools/verify-testdata/run.mjs` |
 
 `verify-ui-light`、`verify-ui-property`、`verify-host-silent` 与 `verify-testdata` 共用 [lib](lib/) 下的零依赖驱动：
@@ -20,7 +20,7 @@
 - `cdp.mjs`：原生 CDP 连接、navigate（`AbortSignal` 收口）、求值、等待与 console/pageerror 采集；
 - `process-probe.mjs`：端口关闭探测、进程树枚举、Win32 顶层可见窗口枚举与进程树终止；
 - `runtime.mjs`：仓库根断言、`git status` 快照对比、`eucli-inst` 租约台账核验与证据落盘；
-- `host-binary.mjs`：`fast-window.exe` / `fw-dev.exe` 定位与按需自动编译，含深路径 `CARGO_TARGET_DIR` 改道与 schema 恢复。
+- `host-binary.mjs`：`fast-window.exe` / `fwin.exe` 定位与按需自动编译，含深路径 `CARGO_TARGET_DIR` 改道与 schema 恢复。
 
 ## `eucli-run` 封装入口
 

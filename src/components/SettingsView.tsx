@@ -31,6 +31,7 @@ import WallpaperViewEditorDialog from './WallpaperViewEditorDialog'
 import HostPageHeader from './HostPageHeader'
 import HostUpdatePanel from './HostUpdatePanel'
 import HostDevToolsPanel from './HostDevToolsPanel'
+import HostCliControlPanel from './HostCliControlPanel'
 import {
   hostButtonSx,
   hostPageRootSx,
@@ -816,6 +817,8 @@ export default function SettingsView(props: {
                 </Typography>
               </Box>
             </Box>
+
+            <HostCliControlPanel panelSx={panelSx} />
 
             <Box sx={panelSx}>
               <Typography variant="body2" sx={{ fontWeight: 700 }}>

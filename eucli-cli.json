@@ -1,10 +1,10 @@
 {
-  "id": "fw-dev",
-  "name": "fw-dev",
-  "description": "Command-line client for the Fast Window dev console",
-  "versionSource": "FW-dev-cli/Cargo.toml",
+  "id": "fwin",
+  "name": "FastWindow CLI",
+  "description": "Command-line control client for Fast Window",
+  "versionSource": "fastwindow-cli/Cargo.toml",
   "package": {
-    "windowsExecutable": "fw-dev.exe"
+    "windowsExecutable": "fwin.exe"
   },
   "verify": {
     "versionArgs": ["--version"]

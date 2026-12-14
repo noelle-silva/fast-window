@@ -27,6 +27,7 @@ mod app_shortcuts;
 mod app_store_tasks;
 mod browser_stack;
 mod capability_server;
+mod cli_control;
 mod clipboard;
 mod clipboard_snapshot;
 mod clipboard_watch;
@@ -1697,7 +1698,7 @@ fn browser_ui_set_mode(app: &tauri::AppHandle, mode: wake_logic::UiMode) {
     });
 }
 
-fn show_main_window(app: &tauri::AppHandle) {
+pub(crate) fn show_main_window(app: &tauri::AppHandle) {
     // 强制不变量：主窗口与浏览栈不允许同时可见。
     // 任何入口（托盘菜单/窗口事件/命令）只要要显示主窗口，就先把浏览栈隐藏起来。
     browser_stack_hide(app);
@@ -1716,7 +1717,7 @@ fn focus_main_window(app: &tauri::AppHandle) {
     }
 }
 
-fn hide_main_window(app: &tauri::AppHandle) {
+pub(crate) fn hide_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let state = app.state::<WindowState>();
         save_bounds_if_valid(&window, &state);
@@ -1727,7 +1728,7 @@ fn hide_main_window(app: &tauri::AppHandle) {
     browser_ui_set_mode(app, wake_logic::UiMode::Hidden);
 }
 
-fn handle_wake_shortcut(app: &tauri::AppHandle) {
+pub(crate) fn handle_wake_shortcut(app: &tauri::AppHandle) {
     let state = app.state::<BrowserWindowState>();
     let mode = browser_ui_get_mode(app);
     let browser_active = state.active.lock().ok().map(|g| *g).unwrap_or(false);
@@ -2092,14 +2093,25 @@ fn storage_migrate(app: tauri::AppHandle, plugin_id: String) -> Result<bool, Str
     migrations::migrate_plugin_storage(&app, &plugin_id)
 }
 
-#[tauri::command]
-fn get_wake_shortcut(app: tauri::AppHandle) -> String {
+pub(crate) fn get_wake_shortcut_internal(app: &tauri::AppHandle) -> String {
     let state = app.state::<WakeShortcutState>();
     state
         .current
         .lock()
         .map(|s| s.to_string())
         .unwrap_or_else(|_| DEFAULT_WAKE_SHORTCUT.to_string())
+}
+
+pub(crate) fn set_wake_shortcut_internal(
+    app: &tauri::AppHandle,
+    shortcut: String,
+) -> Result<String, String> {
+    set_wake_shortcut(app.clone(), shortcut)
+}
+
+#[tauri::command]
+fn get_wake_shortcut(app: tauri::AppHandle) -> String {
+    get_wake_shortcut_internal(&app)
 }
 
 #[tauri::command]
@@ -2273,7 +2285,7 @@ fn persist_main_window_focus_mode(
     })
 }
 
-fn cycle_main_window_focus_mode_internal(
+pub(crate) fn cycle_main_window_focus_mode_internal(
     app: &tauri::AppHandle,
 ) -> Result<MainWindowFocusMode, String> {
     let state = app.state::<WindowState>();
@@ -2298,10 +2310,23 @@ pub(crate) fn handle_main_window_mode_shortcut(app: &tauri::AppHandle) {
     }
 }
 
-#[tauri::command]
-fn get_main_window_focus_mode(app: tauri::AppHandle) -> MainWindowFocusMode {
+pub(crate) fn get_main_window_focus_mode_internal(app: &tauri::AppHandle) -> MainWindowFocusMode {
     let state = app.state::<WindowState>();
     state.focus_mode.lock().map(|g| *g).unwrap_or_default()
+}
+
+pub(crate) fn set_main_window_focus_mode_internal(
+    app: &tauri::AppHandle,
+    mode: MainWindowFocusMode,
+) -> Result<MainWindowFocusMode, String> {
+    persist_main_window_focus_mode(app, mode)?;
+    apply_main_window_focus_mode(app, mode);
+    Ok(mode)
+}
+
+#[tauri::command]
+fn get_main_window_focus_mode(app: tauri::AppHandle) -> MainWindowFocusMode {
+    get_main_window_focus_mode_internal(&app)
 }
 
 #[tauri::command]
@@ -2309,9 +2334,7 @@ fn set_main_window_focus_mode(
     app: tauri::AppHandle,
     mode: MainWindowFocusMode,
 ) -> Result<MainWindowFocusMode, String> {
-    persist_main_window_focus_mode(&app, mode)?;
-    apply_main_window_focus_mode(&app, mode);
-    Ok(mode)
+    set_main_window_focus_mode_internal(&app, mode)
 }
 
 #[tauri::command]
@@ -2460,6 +2483,17 @@ fn resume_main_window_mode_shortcut(app: tauri::AppHandle) -> Result<(), String>
     Ok(())
 }
 
+pub(crate) fn get_auto_start_internal(app: &tauri::AppHandle) -> AutoStartStatus {
+    get_auto_start(app.clone())
+}
+
+pub(crate) fn set_auto_start_internal(
+    app: &tauri::AppHandle,
+    enabled: bool,
+) -> Result<AutoStartStatus, String> {
+    set_auto_start(app.clone(), enabled)
+}
+
 #[tauri::command]
 fn get_auto_start(_app: tauri::AppHandle) -> AutoStartStatus {
     #[cfg(target_os = "windows")]
@@ -2576,6 +2610,12 @@ fn main() {
         app_lifecycle::manager::app_status_many,
         app_lifecycle::manager::app_icon_data_url,
         host_actions::host_action_run_command,
+        cli_control::cli_control_status,
+        cli_control::cli_control_set_enabled,
+        cli_control::cli_control_set_port,
+        cli_control::cli_control_set_token,
+        cli_control::cli_control_generate_token,
+        cli_control::cli_control_clear_token,
         dev_console::dev_console_open,
         dev_console::dev_console_server_status,
         dev_console::dev_console_port_get,

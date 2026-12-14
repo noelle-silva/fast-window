@@ -2,7 +2,7 @@
 
 # verify-testdata：测试数据生成器契约 + 真实宿主装载 + 故障负向验证
 
-在 `eucli-inst` 隔离租约内，把 [eucli-testdata](../../eucli-testdata/README.md) 生成的测试数据装进真实静默 `fast-window.exe`，并用真实 `fw-dev.exe` 验证注册链路与故障拒收。
+在 `eucli-inst` 隔离租约内，把 [eucli-testdata](../../eucli-testdata/README.md) 生成的测试数据装进真实静默 `fast-window.exe`，并用真实 `fwin.exe` 验证注册链路与故障拒收。
 
 ## 入口
 
@@ -18,7 +18,7 @@ node .dev-tools/general-verification-tools/verify-testdata/run.mjs --skip-build
 - Node.js 22+（CDP 驱动使用 Node 内置 WebSocket，不引入第三方包）；
 - 已执行 `pnpm install`；
 - 宿主机 `eucli-inst-server` 已运行且 `eucli-inst ping` 可达；
-- Windows + MSVC 工具链；首次运行会自动编译 `fast-window.exe` 与 `fw-dev.exe`，`--skip-build` 复用现有产物。
+- Windows + MSVC 工具链；首次运行会自动编译 `fast-window.exe` 与 `fwin.exe`，`--skip-build` 复用现有产物。
 
 ## 验证内容
 
@@ -31,13 +31,13 @@ node .dev-tools/general-verification-tools/verify-testdata/run.mjs --skip-build
    - 源码树内部、仓库根祖先、磁盘根、用户目录、AppData 等非法路径全部退出码 2。
 2. **实机装载 `showcase`**
    - 向租约 `dataDir` 以 `--append` 注入 `showcase`（宿主启动时已写入 `data/__app/app.json` 的窗口几何，追加只补缺、不覆盖）；
-   - 真实 `fw-dev --port <devConsolePort> apps` 的注册数量、全部 id 与中文/Emoji 名称逐条命中；
+   - 真实 `fwin --port <devConsolePort> apps` 的注册数量、全部 id 与中文/Emoji 名称逐条命中；
    - WebView2 CDP 重载页面后，界面正文逐条出现固化应用名称；
    - 0 个 `console.error`、0 个未捕获 `pageerror`；宿主进程树 Win32 顶层可见窗口数为 0（窗口探针排除 tao 内部事件窗口与系统输入指示器浮层）。
 3. **故障样本负向验证**
    - `faults` 产出单独落在租约临时目录，生成前后租约 `app.json` 与登记表 SHA256 不变；
-   - 缺失 `fw-app.json`、非法 `type`、身份不匹配三个坏包逐个走真实 `fw-dev register`，必须非 0 退出且报错原因命中预期；
-   - 含 `../escaped-traversal.txt` 成员的 zip 样本被确认为恶意成员，`fw-dev register` 同样明确拒收；
+   - 缺失 `fw-app.json`、非法 `type`、身份不匹配三个坏包逐个走真实 `fwin register`，必须非 0 退出且报错原因命中预期；
+   - 含 `../escaped-traversal.txt` 成员的 zip 样本被确认为恶意成员，`fwin register` 同样明确拒收；
    - 负向注册全程既有登记表 SHA256 零篡改。
 4. **收尾硬核验**
    - CDP 与 Dev 控制台端口关闭、本次租约释放、租约临时目录无进程引用；
