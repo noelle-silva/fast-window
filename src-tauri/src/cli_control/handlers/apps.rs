@@ -144,6 +144,46 @@ pub(crate) fn handle_get(
     ok_data(attach_runtime_status(record, lifecycle))
 }
 
+/// 构造 CLI 注册记录：新应用默认不添加快捷图标（`commands: []`），
+/// 重复注册既有应用时保留其宿主配置与用户已登记的快捷命令。
+pub(crate) fn build_cli_register_record(
+    info: &crate::app_installer::InstalledAppInfo,
+    existing: Option<&Value>,
+) -> Value {
+    let mut record = json!({
+        "id": info.id,
+        "name": info.name,
+        "icon": info.icon,
+        "path": info.path,
+        "displayMode": "default",
+        "autoStart": false,
+        "commands": [],
+    });
+    if let (Some(old), Some(new_obj)) = (
+        existing.and_then(Value::as_object),
+        record.as_object_mut(),
+    ) {
+        for key in [
+            "displayMode",
+            "hotkey",
+            "hotkeyLaunchBehavior",
+            "autoStart",
+            "windowX",
+            "windowY",
+            "windowWidth",
+            "windowHeight",
+        ] {
+            if let Some(val) = old.get(key) {
+                new_obj.insert(key.to_string(), val.clone());
+            }
+        }
+        if let Some(commands) = old.get("commands").filter(|value| value.is_array()) {
+            new_obj.insert("commands".to_string(), commands.clone());
+        }
+    }
+    record
+}
+
 pub(crate) fn handle_register(body: &[u8], app: &AppHandle) -> ApiResult {
     let req: RegisterRequest = match parse_body(body) {
         Ok(req) => req,
@@ -170,33 +210,7 @@ pub(crate) fn handle_register(body: &[u8], app: &AppHandle) -> ApiResult {
     };
     let replaced = existing.is_some();
     if !req.dry_run {
-        let mut record = json!({
-            "id": info.id,
-            "name": info.name,
-            "icon": info.icon,
-            "path": info.path,
-            "displayMode": "default",
-            "autoStart": false,
-            "commands": info.commands,
-        });
-        if let Some(old) = existing.as_ref().and_then(Value::as_object) {
-            if let Some(new_obj) = record.as_object_mut() {
-                for key in [
-                    "displayMode",
-                    "hotkey",
-                    "hotkeyLaunchBehavior",
-                    "autoStart",
-                    "windowX",
-                    "windowY",
-                    "windowWidth",
-                    "windowHeight",
-                ] {
-                    if let Some(val) = old.get(key) {
-                        new_obj.insert(key.to_string(), val.clone());
-                    }
-                }
-            }
-        }
+        let record = build_cli_register_record(&info, existing.as_ref());
         if let Err(error) = upsert_registered_app_record(app, record) {
             return err_response(400, "REGISTER_FAILED", error);
         }

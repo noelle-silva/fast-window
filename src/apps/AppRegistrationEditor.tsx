@@ -140,6 +140,7 @@ export default function AppRegistrationEditor(props: AppRegistrationEditorProps)
           label="名称"
           value={draft.name}
           onChange={e => onDraftChange({ name: e.target.value })}
+          inputProps={{ 'aria-label': '应用名称' }}
           size="small"
           fullWidth
           sx={hostTextFieldSx}

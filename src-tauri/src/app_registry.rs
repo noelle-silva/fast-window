@@ -203,13 +203,12 @@ fn manifest_view_for_exe_path(exe_path: &str) -> Option<Value> {
     }
 }
 
-/// 读取命令列表：注册信息为准，缺失时回落到应用清单默认值。
-fn app_content_commands(record: &Value, manifest: &Value) -> Value {
+/// 读取命令列表：仅以注册信息为准；未显式登记时默认为空，不再从应用清单自动填充快捷图标。
+fn app_content_commands(record: &Value) -> Value {
     record
         .get("commands")
-        .filter(|value| !value.is_null())
+        .filter(|value| value.is_array())
         .cloned()
-        .or_else(|| manifest.get("commands").cloned())
         .unwrap_or_else(|| Value::Array(Vec::new()))
 }
 
@@ -241,10 +240,7 @@ fn merge_app_view(record: &Value, manifest: &Value) -> Value {
         out.insert("appKind".to_string(), Value::String(app_kind));
     }
 
-    out.insert(
-        "commands".to_string(),
-        app_content_commands(record, manifest),
-    );
+    out.insert("commands".to_string(), app_content_commands(record));
 
     // 宿主配置：注册信息为准。
     for key in HOST_CONFIG_KEYS {
@@ -990,7 +986,7 @@ mod tests {
     }
 
     #[test]
-    fn compose_view_falls_back_to_manifest_defaults() {
+    fn compose_view_falls_back_to_manifest_defaults_except_commands() {
         let record = json!({ "id": "app-1", "path": "C:/apps/app-1/app.exe" });
 
         let view = merge_app_view(&record, &manifest("App One"));
@@ -998,8 +994,26 @@ mod tests {
         assert_eq!(view["name"], "App One");
         assert_eq!(view["icon"], "data:image/svg+xml;base64,AAAA");
         let commands = view["commands"].as_array().unwrap();
-        assert_eq!(commands.len(), 2);
-        assert_eq!(commands[1]["title"], "Extra");
+        assert!(commands.is_empty(), "未显式登记快捷命令时不应回落清单默认快捷图标");
+    }
+
+    #[test]
+    fn compose_view_keeps_empty_commands_and_ignores_non_array_commands() {
+        let explicit_empty = json!({
+            "id": "app-1",
+            "path": "C:/apps/app-1/app.exe",
+            "commands": []
+        });
+        let empty_view = merge_app_view(&explicit_empty, &manifest("App One"));
+        assert_eq!(empty_view["commands"].as_array().map(Vec::len), Some(0));
+
+        let malformed = json!({
+            "id": "app-1",
+            "path": "C:/apps/app-1/app.exe",
+            "commands": "not-an-array"
+        });
+        let malformed_view = merge_app_view(&malformed, &manifest("App One"));
+        assert_eq!(malformed_view["commands"].as_array().map(Vec::len), Some(0));
     }
 
     #[test]
@@ -1206,7 +1220,7 @@ mod tests {
         let view = compose_registered_app_view(&record);
 
         assert_eq!(view["name"], "Manifest Name");
-        assert_eq!(view["commands"][0]["title"], "Manifest Open");
+        assert_eq!(view["commands"].as_array().map(Vec::len), Some(0));
         assert_eq!(view["version"], "3.1.4");
 
         let _ = std::fs::remove_dir_all(&root);
