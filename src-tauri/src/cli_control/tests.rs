@@ -22,9 +22,10 @@ use crate::cli_control::config::{
     decide_config, ensure_host_port_writable, parse_configured_port, ControlPortSource,
     DEFAULT_CONTROL_PORT,
 };
+use crate::app_installer::{AppPackageCommand, InstalledAppInfo};
 use crate::cli_control::handlers::apps::{
-    apply_shortcut_remove, apply_shortcut_upsert, preview_app_patch, validate_app_patch,
-    ShortcutUpsertInput,
+    apply_shortcut_remove, apply_shortcut_upsert, build_cli_register_record, preview_app_patch,
+    validate_app_patch, ShortcutUpsertInput,
 };
 use crate::cli_control::handlers::host::{
     parse_focus_mode, parse_window_action, validate_host_settings_patch, validate_toast_message,
@@ -258,6 +259,43 @@ fn shortcut_upsert_and_remove_maintain_uniqueness_and_validation() {
     let list3 = apply_shortcut_remove(&list2, "search").expect("remove shortcut");
     assert_eq!(list3.len(), 1);
     assert!(apply_shortcut_remove(&list3, "missing").is_err());
+}
+
+#[test]
+fn cli_register_defaults_commands_to_empty_and_preserves_existing_commands() {
+    let command: AppPackageCommand =
+        serde_json::from_value(json!({ "id": "open", "title": "打开" })).expect("command");
+    let info = InstalledAppInfo {
+        id: "demo".into(),
+        name: "Demo".into(),
+        version: "1.0.0".into(),
+        path: "D:\\Apps\\demo\\demo.exe".into(),
+        icon: "D".into(),
+        app_kind: "desktop-app".into(),
+        commands: vec![command],
+    };
+
+    let fresh = build_cli_register_record(&info, None);
+    assert_eq!(fresh["id"], "demo");
+    assert_eq!(
+        fresh["commands"].as_array().map(Vec::len),
+        Some(0),
+        "CLI 首次注册默认不应自动写入清单快捷命令"
+    );
+
+    let existing = json!({
+        "id": "demo",
+        "displayMode": "top",
+        "hotkey": "Alt+D",
+        "autoStart": true,
+        "commands": [{ "id": "custom", "title": "用户自定义" }]
+    });
+    let replaced = build_cli_register_record(&info, Some(&existing));
+    assert_eq!(replaced["displayMode"], "top");
+    assert_eq!(replaced["hotkey"], "Alt+D");
+    assert_eq!(replaced["autoStart"], true);
+    assert_eq!(replaced["commands"].as_array().map(Vec::len), Some(1));
+    assert_eq!(replaced["commands"][0]["id"], "custom");
 }
 
 // =========================================================================
