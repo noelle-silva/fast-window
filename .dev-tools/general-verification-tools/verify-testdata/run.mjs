@@ -370,7 +370,7 @@ async function verifyInsideLease(startedAt) {
     report.steps.push({ step: 'showcase-generated', status: 'pass' })
 
     const healthResult = runFwDev(fwDevBinary, devConsolePort, ['health'])
-    if (healthResult.status !== 0 || !healthResult.stdout.includes('dev 控制台在线')) {
+    if (healthResult.status !== 0 || !healthResult.stdout.includes('Fast Window 控制服务在线')) {
       throw new VerificationError(
         `fw-dev health 失败（exit=${healthResult.status}）\nstdout:\n${healthResult.stdout}\nstderr:\n${healthResult.stderr}`,
       )

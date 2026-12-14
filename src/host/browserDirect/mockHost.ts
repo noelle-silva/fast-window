@@ -80,6 +80,17 @@ function dispatchToast(args: InvokeArgs): Promise<unknown> {
   return value(null)
 }
 
+const DEFAULT_CLI_CONTROL = {
+  enabled: false,
+  listening: false,
+  port: 47821,
+  defaultPort: 47821,
+  portSource: 'default',
+  pinnedByLaunchConfig: false,
+  authRequired: false,
+  tokenPreview: '',
+}
+
 const HANDLERS: Record<string, InvokeHandler> = {
   get_data_dir: () => value('/browser-direct/data'),
   get_plugins_dir: () => value('/browser-direct/plugins'),
@@ -111,6 +122,16 @@ const HANDLERS: Record<string, InvokeHandler> = {
   app_icon_data_url: () => value(''),
   host_activate_plugin: () => value(null),
   host_toast: dispatchToast,
+  cli_control_status: () => value(DEFAULT_CLI_CONTROL),
+  cli_control_set_enabled: args => value({ ...DEFAULT_CLI_CONTROL, enabled: Boolean(args?.enabled) }),
+  cli_control_set_port: args => value({ ...DEFAULT_CLI_CONTROL, port: Number(args?.port) || 47821 }),
+  cli_control_set_token: () => value({ ...DEFAULT_CLI_CONTROL, authRequired: true, tokenPreview: 'fwin_moc…0000' }),
+  cli_control_generate_token: () =>
+    value({
+      token: 'fwin_mock_generated_token_0000',
+      status: { ...DEFAULT_CLI_CONTROL, authRequired: true, tokenPreview: 'fwin_moc…0000' },
+    }),
+  cli_control_clear_token: () => value({ ...DEFAULT_CLI_CONTROL, authRequired: false, tokenPreview: '' }),
 }
 
 export function mockInvoke(command: string, args?: InvokeArgs): Promise<unknown> {

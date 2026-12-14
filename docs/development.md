@@ -7,7 +7,7 @@
 ## 环境要求
 
 - Node.js 18+ 与 `pnpm`（版本固定在 `package.json` 的 `packageManager` 字段）
-- Rust stable + Cargo（`src-tauri` 与 `FW-dev-cli` 两个 crate）
+- Rust stable + Cargo（`src-tauri` 与 `fastwindow-cli` 两个 crate）
 - Windows 开发需要 MSVC 工具链
 - 静态密钥扫描需要本机可用的 `gitleaks`（可通过 `GITLEAKS_BIN` 或 `PATH` 提供）
 
@@ -83,7 +83,7 @@ node scripts/bump-host-version.mjs --check
 
 宿主测试数据由零依赖生成器 [.dev-tools/eucli-testdata](../.dev-tools/eucli-testdata/README.md) 统一产出：`minimal` / `showcase` / `stress` / `faults` 四个预设配合 `registered-apps`、`host-preferences`、`bulk-random`、`corrupt-config`、`corrupt-packages` 主题原子，支持固定种子确定性与 `--append` 批次追加；输出路径强制位于源码树之外，`--reset` 只清理带生成器标记的目录。端到端装载与负向注册验证见 [verify-testdata](../.dev-tools/general-verification-tools/verify-testdata/README.md)。
 
-界面与宿主实机验证（含测试数据端到端）要求 Node.js 22+（CDP 驱动使用内置 WebSocket），前置条件是宿主机 `eucli-inst-server` 已运行（`eucli-inst ping` 可达）且已执行 `pnpm install`；真实宿主档首次运行会自动编译 `fast-window.exe` 与 `fw-dev.exe`。租约清单与隔离细节见 [launch/README.md](../launch/README.md)，原子说明见 [.dev-tools/general-verification-tools/README.md](../.dev-tools/general-verification-tools/README.md)。
+界面与宿主实机验证（含测试数据端到端）要求 Node.js 22+（CDP 驱动使用内置 WebSocket），前置条件是宿主机 `eucli-inst-server` 已运行（`eucli-inst ping` 可达）且已执行 `pnpm install`；真实宿主档首次运行会自动编译 `fast-window.exe` 与 `fwin.exe`。租约清单与隔离细节见 [launch/README.md](../launch/README.md)，原子说明见 [.dev-tools/general-verification-tools/README.md](../.dev-tools/general-verification-tools/README.md)。
 
 `verify-unit` 中三种测试运行器的分工范围是固定的：`scripts/tests/**` 与 `.dev-tools/**` 下的测试由 `node --test` 执行，`src/**/*.test.ts` 由 Vitest 执行（配置见 `vitest.config.ts`），`src/**/*.property.test.ts` 由独立属性配置 `vitest.property.config.ts` 执行（`pnpm run test:property`，固定种子 `20261212`），互不误抓。
 
@@ -100,5 +100,5 @@ node scripts/bump-host-version.mjs --check
 node scripts/bump-host-version.mjs --bump patch --dry-run
 ```
 
-<!-- edm-dep: package.json @ 87d5a279b1cb -->
+<!-- edm-dep: package.json @ 6eaa321ec1e6 -->
 <!-- edm-dep: eucli-run.json @ 50c477b0cb6b -->

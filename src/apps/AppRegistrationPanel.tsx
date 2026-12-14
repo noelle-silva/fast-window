@@ -12,6 +12,15 @@ import type { AppRegistrationEditRequest, RegisteredApp, RegisteredAppUpdatePatc
 import type { AppServiceInfo } from './appServiceInfo'
 import AppCardView from './AppCardView'
 import AppRegistrationEditor, { emptyAppRegistrationDraft, type AppRegistrationDraft } from './AppRegistrationEditor'
+import AppRegistrationSaveButton from './AppRegistrationSaveButton'
+import {
+  applyPickedExecutableToDraft,
+  draftFromRegisteredApp,
+  isAppRegistrationDirty,
+  normalizeHostShortcuts,
+  resolveHostShortcutsToSave,
+  syncDraftAfterSave,
+} from './registrationDirty'
 import { getAppStatus } from './appLauncher'
 import { listAppHostShortcuts } from './appHostShortcuts'
 import { appStopToastMessage, stopRegisteredApp } from './appStop'
@@ -84,6 +93,7 @@ export default function AppRegistrationPanel({
 
   const selectedApp = selectedAppId ? apps.find(app => app.id === selectedAppId) ?? null : null
   const editorActive = creating || !!selectedApp
+  const hasUnsavedChanges = isAppRegistrationDirty(draft, selectedApp, creating)
 
   const updateDraft = (patch: Partial<AppRegistrationDraft>) => {
     setDraft(prev => ({ ...prev, ...patch }))
@@ -125,19 +135,7 @@ export default function AppRegistrationPanel({
     setIconChanging(false)
     setCreating(false)
     setSelectedAppId(app.id)
-    setDraft({
-      name: app.name,
-      path: app.path,
-      icon: app.icon || '',
-      hotkey: app.hotkey ?? '',
-      hotkeyLaunchBehavior: app.hotkeyLaunchBehavior ?? 'launch',
-      displayMode: app.displayMode,
-      autoStart: app.autoStart,
-      hostShortcuts: Array.isArray(app.commands) ? app.commands : [],
-      hostShortcutsEdited: false,
-      hostShortcutCandidates: null,
-      appKind: app.appKind ?? null,
-    })
+    setDraft(draftFromRegisteredApp(app))
     closeDetailMenu()
     void refreshServiceInfo(app.path)
   }
@@ -171,14 +169,7 @@ export default function AppRegistrationPanel({
       if (!picked) return
       const info = await inspectInstalledApp(picked)
       const nextIcon = info.icon || await readAppIcon(info.path)
-      updateDraft({
-        name: info.name,
-        path: info.path,
-        icon: nextIcon,
-        hostShortcuts: info.commands,
-        hostShortcutsEdited: true,
-        appKind: info.appKind ?? null,
-      })
+      setDraft(prev => applyPickedExecutableToDraft(prev, info, nextIcon))
       void refreshServiceInfo(info.path)
     } catch (error: any) {
       await hostToast(String(error?.message || error || '选择的文件不是有效 v5 应用'))
@@ -186,16 +177,6 @@ export default function AppRegistrationPanel({
       setPickingPath(false)
     }
   }
-
-  const normalizedHostShortcuts = () => draft.hostShortcuts
-    .map(shortcut => ({
-      ...shortcut,
-      id: shortcut.id.trim(),
-      title: shortcut.title.trim(),
-      icon: shortcut.icon?.trim() || undefined,
-      hotkey: shortcut.hotkey?.trim() || undefined,
-    }))
-    .filter(shortcut => shortcut.id && shortcut.title)
 
   const currentAppForHostShortcutRead = async (): Promise<RegisteredApp | null> => {
     const p = draft.path.trim()
@@ -214,7 +195,7 @@ export default function AppRegistrationPanel({
       hotkey: draft.hotkey.trim() || undefined,
       hotkeyLaunchBehavior: draft.hotkey.trim() ? draft.hotkeyLaunchBehavior : undefined,
       displayMode: draft.displayMode,
-      commands: normalizedHostShortcuts(),
+      commands: normalizeHostShortcuts(draft.hostShortcuts),
       autoStart: draft.autoStart,
       windowWidth: existingApp?.windowWidth,
       windowHeight: existingApp?.windowHeight,
@@ -385,8 +366,7 @@ export default function AppRegistrationPanel({
       const nextIcon = draft.icon || info.icon || await readAppIcon(info.path) || ''
       const nextHotkey = draft.hotkey.trim()
       const nextHotkeyLaunchBehavior = nextHotkey ? draft.hotkeyLaunchBehavior : undefined
-      const nextHostShortcuts = normalizedHostShortcuts()
-      const hostShortcutsToSave = draft.hostShortcutsEdited ? nextHostShortcuts : (existingApp?.commands ?? info.commands)
+      const hostShortcutsToSave = resolveHostShortcutsToSave(draft, existingApp)
       const nextApp: RegisteredApp = {
         id: info.id,
         name: nextName,
@@ -424,6 +404,7 @@ export default function AppRegistrationPanel({
       setHotkeyRecording(false)
       setCreating(false)
       setSelectedAppId(nextApp.id)
+      setDraft(prev => syncDraftAfterSave(prev, nextApp, info.appKind ?? prev.appKind))
       closeDetailMenu()
       void refreshServiceInfo(nextApp.path)
     } catch (error: any) {
@@ -503,15 +484,11 @@ export default function AppRegistrationPanel({
                   />
                 ) : null}
                 <Box sx={{ flex: 1 }} />
-                <Button
-                  onClick={() => void save()}
-                  variant="contained"
-                  size="small"
-                  sx={hostButtonSx}
-                  disabled={saving}
-                >
-                  {saving ? '保存中…' : '保存'}
-                </Button>
+                <AppRegistrationSaveButton
+                  hasUnsavedChanges={hasUnsavedChanges}
+                  saving={saving}
+                  onSave={() => void save()}
+                />
                 {selectedApp ? (
                   <>
                     <IconButton

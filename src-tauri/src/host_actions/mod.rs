@@ -471,6 +471,20 @@ fn host_env_result() -> HostActionResult {
     }
 }
 
+/// 重复注册既有应用时保留用户已登记的宿主快捷命令；首次注册维持空列表。
+fn merge_existing_commands_for_register(mut record: Value, existing: Option<&Value>) -> Value {
+    if let Some(commands) = existing
+        .and_then(|value| value.get("commands"))
+        .filter(|value| value.is_array())
+        .cloned()
+    {
+        if let Some(obj) = record.as_object_mut() {
+            obj.insert("commands".to_string(), commands);
+        }
+    }
+    record
+}
+
 /// 注册一个已安装但尚未登记的应用。
 ///
 /// 识别依据是目标 exe 上溯找到的 `fw-app.json`，与前端注册面板同源；
@@ -484,14 +498,14 @@ fn register_app(app: &AppHandle, exe_path: &str) -> HostActionResult {
         Err(message) => return register_failed(exe_path, started, message),
     };
 
-    let existed = crate::app_registry::load_registered_app_record(app, &registration.id)
+    let existing = crate::app_registry::load_registered_app_record(app, &registration.id)
         .ok()
-        .flatten()
-        .is_some();
+        .flatten();
+    let existed = existing.is_some();
+    let record_to_save =
+        merge_existing_commands_for_register(registration.record.clone(), existing.as_ref());
 
-    if let Err(message) =
-        crate::app_registry::upsert_registered_app_record(app, registration.record.clone())
-    {
+    if let Err(message) = crate::app_registry::upsert_registered_app_record(app, record_to_save) {
         return register_failed(exe_path, started, format!("注册应用失败: {message}"));
     }
 
@@ -920,5 +934,26 @@ mod property_tests {
             assert!(serialized.starts_with('"') && serialized.ends_with('"'), "{serialized}");
             assert!(!action.label().is_empty());
         }
+    }
+
+    #[test]
+    fn register_record_keeps_empty_commands_on_new_app_and_preserves_existing_commands() {
+        let fresh = serde_json::json!({
+            "id": "demo",
+            "name": "Demo",
+            "path": "D:\\Apps\\demo\\demo.exe",
+            "commands": []
+        });
+        let merged_new = super::merge_existing_commands_for_register(fresh.clone(), None);
+        assert_eq!(merged_new["commands"].as_array().map(Vec::len), Some(0));
+
+        let existing = serde_json::json!({
+            "id": "demo",
+            "commands": [{ "id": "pin", "title": "用户自定义快捷" }]
+        });
+        let merged_existing =
+            super::merge_existing_commands_for_register(fresh, Some(&existing));
+        assert_eq!(merged_existing["commands"][0]["id"], "pin");
+        assert_eq!(merged_existing["commands"][0]["title"], "用户自定义快捷");
     }
 }

@@ -2,7 +2,7 @@
 /**
  * verify-service-discovery：FastWindow 服务发现与直连协议实机模拟应用验收原子（A01-A08）。
  *
- * 在 eucli-inst 隔离租约内拉起真实 fast-window.exe 与 fw-dev.exe，
+ * 在 eucli-inst 隔离租约内拉起真实 fast-window.exe 与 fwin.exe，
  * 并通过模拟消费方 / 模拟提供方应用完整验收：
  *   - A01 多应用静态发现、零运行时探测、按需图标；
  *   - A02 损坏文件 / 错误单项 / 同三元组重复项隔离与合法兄弟项可用；
@@ -12,7 +12,7 @@
  *   - A06 多结构嵌套连接对象原样转交、FW_HOST_/FW_APP_ 归属区分、非法响应与伪造错误拦截、零日志落盘泄露；
  *   - A07 消费方会话内存复用、普通业务错不驱逐缓存、>3s 直连业务不受限、提供方重启后被动失效重取；
  *   - A08 双宿主多实例隔离、独立进程不串用、受管启动统一注入 FW_HOST_SERVICE_*（无 Quick Bar 特判、无旧变量）；
- *   - 旧协议路由（/capabilities、/capability/invoke、/capability/query-options）与 fw-dev capability 彻底退役。
+ *   - 旧协议路由（/capabilities、/capability/invoke、/capability/query-options、/v1/capabilities/*）与 fwin cap / capability 彻底退役，fwin 宿主快捷命令实时查询与环境变量全量脱敏闭环。
  *
  * 纯 Node ESM，零第三方依赖。
  */
@@ -467,6 +467,14 @@ if (MODE === 'starting') {
         setTimeout(() => process.exit(0), 20)
         return
       }
+      if (payload.action === 'describeHostShortcuts') {
+        recordStat({ kind: 'describeHostShortcuts' })
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({
+          hostShortcuts: [{ id: 'open', title: '实时快捷入口-' + VARIANT }],
+        }))
+        return
+      }
       if (payload.action === 'getServiceConnection') {
         recordStat({ kind: 'getServiceConnection', protocol: payload.protocol, version: payload.version })
         if (MODE === 'hang') {
@@ -879,21 +887,52 @@ async function verifyInsideLease(startedAt) {
   }
   pass('registered all simulated apps on Host A', '15 apps')
 
-  // 验证 fw-dev 旧 capability 动作已彻底退役
-  const legacyCapCli = runFwDev(fwDevBinary, devConsolePortA, ['capability', 'sim-provider-a'])
+  // 验证 fwin 版本号、旧 cap/capability 彻底退役、/v1/capabilities/* 返回 404 以及 env 新变量全量脱敏
+  const versionCli = runFwDev(fwDevBinary, devConsolePortA, ['--version', '--json'])
+  assertCondition(versionCli.status === 0, `fwin --version 失败：${versionCli.stdout}\n${versionCli.stderr}`)
+  const versionJson = JSON.parse(versionCli.stdout)
   assertCondition(
-    legacyCapCli.status !== 0 && (legacyCapCli.stdout + legacyCapCli.stderr).includes('不认识的动作'),
-    `fw-dev capability 应被彻底移除：status=${legacyCapCli.status} out=${legacyCapCli.stdout} err=${legacyCapCli.stderr}`,
+    versionJson?.ok === true && versionJson?.data?.name === 'fwin' && versionJson?.data?.version === '0.3.0',
+    `fwin 版本号应为 0.3.0：${versionCli.stdout}`,
   )
-  const envCli = runFwDev(fwDevBinary, devConsolePortA, ['env'])
-  assertCondition(
-    envCli.status === 0
-      && envCli.stdout.includes('FW_HOST_SERVICE_URL')
-      && envCli.stdout.includes('FW_HOST_SERVICE_TOKEN')
-      && !envCli.stdout.includes('FW_HOST_CAPABILITY_'),
-    `fw-dev env 应展示新平台服务变量且无旧变量：${envCli.stdout}`,
-  )
-  pass('fw-dev retired capability and exposes new service env', 'verified')
+  for (const retiredArgs of [
+    ['capability', 'sim-provider-a'],
+    ['cap'],
+    ['cap', 'list', 'sim-provider-a'],
+    ['cap', 'options', 'sim-provider-a', 'ask', '--source', 'models'],
+    ['cap', 'invoke', 'sim-provider-a', 'ask'],
+  ]) {
+    const res = runFwDev(fwDevBinary, devConsolePortA, [...retiredArgs, '--json'])
+    assertCondition(
+      res.status === 2,
+      `fwin ${retiredArgs.join(' ')} 应彻底退役并返回退出码 2：status=${res.status} out=${res.stdout} err=${res.stderr}`,
+    )
+  }
+  for (const retiredRoute of ['/v1/capabilities/list', '/v1/capabilities/options', '/v1/capabilities/invoke']) {
+    const res = await fetch(`http://127.0.0.1:${devConsolePortA}${retiredRoute}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    })
+    assertCondition(
+      res.status === 404,
+      `宿主控制面已退役路由 ${retiredRoute} 必须返回 404，实际 HTTP ${res.status}`,
+    )
+  }
+  for (const envArgs of [['env', '--json'], ['host', 'env', '--json']]) {
+    const envCli = runFwDev(fwDevBinary, devConsolePortA, envArgs)
+    assertCondition(envCli.status === 0, `fwin ${envArgs.join(' ')} 失败：${envCli.stdout}\n${envCli.stderr}`)
+    const envJson = JSON.parse(envCli.stdout)
+    const vars = Array.isArray(envJson?.data?.vars) ? envJson.data.vars : []
+    const byName = Object.fromEntries(vars.map(item => [item.name, item.value]))
+    assertCondition(
+      String(byName.FW_HOST_SERVICE_URL || '').startsWith('http://127.0.0.1:')
+        && byName.FW_HOST_SERVICE_TOKEN === '…'
+        && !vars.some(item => String(item.name || '').startsWith('FW_HOST_CAPABILITY_')),
+      `fwin ${envArgs.join(' ')} 应展示新平台服务变量且令牌完全打码无旧变量：${envCli.stdout}`,
+    )
+  }
+  pass('fwin 0.3.0 retired cap/capability routes and masks service token completely', 'verified')
 
   // 启动受管消费方（普通 App 与 quick-bar），验证统一注入 FW_HOST_SERVICE_* 且无旧变量
   for (const appId of [
@@ -953,6 +992,20 @@ async function verifyInsideLease(startedAt) {
     })
     return rErr.status === 503 && rErr.json?.error?.code === 'FW_APP_SERVICE_NOT_READY' && rDup.status === 200
   }, { timeoutMs: 15_000, intervalMs: 150, description: '其余就绪提供方启动完成' })
+
+  // 验证保留的宿主快捷命令实时查询经新版 app_host_shortcuts 正常工作
+  const liveShortcutCli = runFwDev(fwDevBinary, devConsolePortA, ['app', 'shortcut', 'list', 'sim-provider-a', '--live', '--json'])
+  assertCondition(
+    liveShortcutCli.status === 0,
+    `fwin app shortcut list --live 失败：status=${liveShortcutCli.status} out=${liveShortcutCli.stdout} err=${liveShortcutCli.stderr}`,
+  )
+  const liveShortcutJson = JSON.parse(liveShortcutCli.stdout)
+  assertCondition(
+    Array.isArray(liveShortcutJson?.data?.live)
+      && liveShortcutJson.data.live.some(item => item.id === 'open' && item.title === '实时快捷入口-default'),
+    `fwin app shortcut list --live 应返回新版实时快捷命令：${liveShortcutCli.stdout}`,
+  )
+  pass('fwin app shortcut list --live works via app_host_shortcuts', 'verified')
 
   // -------- A01 + A02 + A03：静态发现、错误隔离、按需图标、旧路由退场 --------
   const statsBeforeDiscover = fs.existsSync(providerAStats) ? JSON.parse(fs.readFileSync(providerAStats, 'utf8')).length : 0
@@ -1312,6 +1365,34 @@ async function verifyInsideLease(startedAt) {
   assertCondition(
     v1StillServing.status === 200 && v1StillServing.json?.pid === v1Conn.pid,
     `普通启动遇冲突后旧进程业务端口应仍可响应：${JSON.stringify(v1StillServing)}`,
+  )
+
+  // 路径不一致时通过 fwin 实时查询快捷命令（即使带 --wake）同样必须拒绝冲突且不得关闭旧进程
+  const liveShortcutConflict = runFwDev(fwDevBinary, devConsolePortA, ['app', 'shortcut', 'list', 'sim-path-switch', '--live', '--wake', '--json'])
+  assertCondition(
+    liveShortcutConflict.status !== 0 && (liveShortcutConflict.stdout + liveShortcutConflict.stderr).includes('不一致'),
+    `路径冲突时 fwin app shortcut list --live --wake 必须拒绝冲突：${liveShortcutConflict.stdout}\n${liveShortcutConflict.stderr}`,
+  )
+  const v1StatsAfterShortcutLive = JSON.parse(fs.readFileSync(pathSwitchV1Stats, 'utf8'))
+  assertCondition(
+    v1StatsAfterShortcutLive.filter(s => s.kind === 'close').length === 0,
+    `快捷命令实时查询遇冲突绝不得关闭旧进程：${JSON.stringify(v1StatsAfterShortcutLive)}`,
+  )
+
+  // 新注册应用默认空快捷图标（任务 203 语义保留）；显式通过 fwin 登记快捷入口后再验证真实主页双入口点击提示
+  const beforeShortcutSet = runFwDev(fwDevBinary, devConsolePortA, ['app', 'shortcut', 'list', 'sim-path-switch', '--json'])
+  assertCondition(beforeShortcutSet.status === 0, `读取 sim-path-switch 快捷命令失败：${beforeShortcutSet.stdout}`)
+  const beforeShortcutJson = JSON.parse(beforeShortcutSet.stdout)
+  assertCondition(
+    Array.isArray(beforeShortcutJson?.data?.registered) && beforeShortcutJson.data.registered.length === 0,
+    `新应用注册默认应保持空快捷图标：${beforeShortcutSet.stdout}`,
+  )
+  const setShortcutRes = runFwDev(fwDevBinary, devConsolePortA, [
+    'app', 'shortcut', 'set', 'sim-path-switch', '--id', 'open', '--title', '打开路径切换 V2', '--json',
+  ])
+  assertCondition(
+    setShortcutRes.status === 0,
+    `fwin app shortcut set 登记快捷入口失败：${setShortcutRes.stdout}\n${setShortcutRes.stderr}`,
   )
 
   // 真实宿主主页点击回归：点击普通桌面应用与点击快捷入口均须弹出冲突提示，且不得关闭旧进程

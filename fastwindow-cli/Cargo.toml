@@ -1,12 +1,12 @@
 [package]
-name = "fw-dev-cli"
-version = "0.1.2"
+name = "fastwindow-cli"
+version = "0.3.0"
 edition = "2021"
-description = "Command-line client for the Fast Window dev console"
+description = "FastWindow CLI (fwin) - Command-line control client for Fast Window"
 license = "MIT"
 
 [[bin]]
-name = "fw-dev"
+name = "fwin"
 path = "src/main.rs"
 
 [dependencies]

@@ -195,6 +195,29 @@ async function verifyInsideLease(startedAt) {
       throw new VerificationError('应用注册面板未展示已注册应用列表')
     }
     pass('settings app registration view', 'registered apps listed')
+
+    await clickByAriaLabel(connection, '编辑 Browser Direct Demo')
+    await waitForExpression(
+      connection,
+      `!!document.querySelector('[data-testid="app-registration-save-btn"]')
+        && !document.querySelector('[data-testid="app-registration-unsaved-dot"]')`,
+      { timeoutMs: 10_000, description: '选中应用后保存按钮无未保存黄点' },
+    )
+    await setInputByAriaLabel(connection, '应用名称', 'Browser Direct Demo Edited')
+    await waitForExpression(
+      connection,
+      `!!document.querySelector('[data-testid="app-registration-unsaved-dot"]')
+        && document.querySelector('[data-testid="app-registration-save-btn"]')?.getAttribute('data-unsaved-changes') === 'true'`,
+      { timeoutMs: 10_000, description: '修改名称后保存按钮出现未保存黄点' },
+    )
+    await setInputByAriaLabel(connection, '应用名称', 'Browser Direct Demo')
+    await waitForExpression(
+      connection,
+      `!document.querySelector('[data-testid="app-registration-unsaved-dot"]')
+        && document.querySelector('[data-testid="app-registration-save-btn"]')?.getAttribute('data-unsaved-changes') === 'false'`,
+      { timeoutMs: 10_000, description: '改回原值后未保存黄点消失' },
+    )
+    pass('settings app registration unsaved dot', 'clean -> dirty -> clean')
     report.steps.push({ step: 'settings-views', status: 'pass' })
 
     await clickByAriaLabel(connection, '返回')

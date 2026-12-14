@@ -92,7 +92,7 @@ struct AppPackageSection {
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct AppPackageCommand {
+pub(crate) struct AppPackageCommand {
     id: String,
     title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -175,13 +175,13 @@ pub(crate) struct AppStoreInstallResult {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct InstalledAppInfo {
-    id: String,
-    name: String,
-    version: String,
-    path: String,
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) version: String,
+    pub(crate) path: String,
     pub(crate) icon: String,
-    app_kind: String,
-    commands: Vec<AppPackageCommand>,
+    pub(crate) app_kind: String,
+    pub(crate) commands: Vec<AppPackageCommand>,
 }
 
 pub(crate) struct ExtractedAppPackage {
@@ -673,22 +673,21 @@ pub(crate) struct AppRegistrationRecord {
 ///
 /// 这里刻意只吐出一份待落盘的记录，不直接写注册表：
 /// 写盘仍由 `app_registry` 的 upsert 负责，注册表纪律只有一个出口。
-/// 记录字段与前端注册面板一致——应用侧内容取清单默认值，宿主配置留空由注册表补齐。
+/// 记录字段与前端注册面板一致——名称与图标取清单默认值，宿主快捷命令默认置空，
+/// 宿主配置留空由注册表补齐。
 pub(crate) fn build_registration_record_from_exe(
     exe_path: &Path,
 ) -> Result<AppRegistrationRecord, String> {
     let installed = resolve_installed_app_from_exe(exe_path)?
         .ok_or_else(|| "无法定位该应用的 fw-app.json，拒绝注册".to_string())?;
     let info = installed_app_info(&installed)?;
-    let commands = serde_json::to_value(&info.commands)
-        .map_err(|error| format!("序列化宿主快捷命令失败: {error}"))?;
 
     let mut record = serde_json::Map::new();
     record.insert("id".to_string(), Value::String(info.id.clone()));
     record.insert("name".to_string(), Value::String(info.name.clone()));
     record.insert("icon".to_string(), Value::String(info.icon));
     record.insert("path".to_string(), Value::String(info.path.clone()));
-    record.insert("commands".to_string(), commands);
+    record.insert("commands".to_string(), Value::Array(Vec::new()));
     record.insert(
         "displayMode".to_string(),
         Value::String("default".to_string()),
@@ -1256,8 +1255,8 @@ fn format_with_cleanup_error(message: String, cleanup: Option<String>) -> String
 }
 
 /// 组装注册记录：写入注册事实（id、path）并原样保留既有注册信息。
-/// 首次安装时由应用清单提供名称、图标、命令的默认值写入注册信息；
-/// 后续商店更新只更新注册事实，不覆盖注册信息里用户可编辑的内容。
+/// 首次安装时由应用清单提供名称与图标默认值，宿主快捷命令默认置空不自动添加；
+/// 后续商店更新只更新注册事实，不覆盖注册信息里用户可编辑的内容（含已登记的快捷命令）。
 fn build_registered_app_record(
     manifest: &AppPackageManifest,
     registry_exe_path: &Path,
@@ -1278,7 +1277,7 @@ fn build_registered_app_record(
     );
 
     if existing.is_none() {
-        // 首次安装：应用侧内容以清单为默认值写入注册信息。
+        // 首次安装：名称与图标以清单为默认值写入，宿主快捷命令默认为空，待用户按需登记。
         record.insert(
             "name".to_string(),
             Value::String(manifest.name.trim().to_string()),
@@ -1287,10 +1286,7 @@ fn build_registered_app_record(
         let resolve_exe = package_root.join(&exe_rel);
         let icon = resolve_app_icon(manifest, package_root, &resolve_exe)?;
         record.insert("icon".to_string(), Value::String(icon));
-        let commands = resolve_app_commands(manifest, package_root)?;
-        let commands = serde_json::to_value(commands)
-            .map_err(|error| format!("序列化宿主快捷命令失败: {error}"))?;
-        record.insert("commands".to_string(), commands);
+        record.insert("commands".to_string(), Value::Array(Vec::new()));
     }
 
     Ok(Value::Object(record))
@@ -1946,7 +1942,7 @@ mod tests {
     }
 
     #[test]
-    fn first_install_seeds_app_content_from_manifest() {
+    fn first_install_seeds_app_content_without_default_commands() {
         let root = std::env::temp_dir().join(format!(
             "fw-app-installer-test-seed-{}",
             std::process::id()
@@ -1975,8 +1971,47 @@ mod tests {
         );
         assert_eq!(record["name"], "Demo App");
         assert_eq!(record["icon"], "D");
-        assert_eq!(record["commands"][0]["id"], "open");
-        assert_eq!(record["commands"][0]["title"], "Open");
+        assert_eq!(
+            record["commands"].as_array().map(Vec::len),
+            Some(0),
+            "首次安装默认不应自动添加快捷图标"
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn build_registration_record_from_exe_defaults_commands_to_empty() {
+        let root = std::env::temp_dir().join(format!(
+            "fw-app-installer-test-register-empty-commands-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let (_package_dir, exe_path) = write_test_package(
+            &root,
+            r#"{
+                "type": "desktop-app",
+                "id": "demo-app",
+                "name": "Demo App",
+                "version": "0.1.0",
+                "package": { "windowsExecutable": "eucli-box.exe", "icon": "D" },
+                "commands": [
+                    { "id": "open", "title": "Open" },
+                    { "id": "search", "title": "Search" }
+                ]
+            }"#,
+        );
+
+        let registration =
+            build_registration_record_from_exe(&exe_path).expect("构建注册记录失败");
+
+        assert_eq!(registration.id, "demo-app");
+        assert_eq!(registration.name, "Demo App");
+        assert_eq!(
+            registration.record["commands"].as_array().map(Vec::len),
+            Some(0),
+            "直接按可执行文件注册时默认不应自动添加快捷图标"
+        );
 
         let _ = std::fs::remove_dir_all(&root);
     }

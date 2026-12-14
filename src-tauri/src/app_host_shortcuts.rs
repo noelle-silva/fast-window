@@ -134,6 +134,19 @@ async fn describe_app_host_shortcuts(
     Ok(parsed.host_shortcuts)
 }
 
+/// 供宿主命令行控制面（`fwin app shortcut list --live`）复用的宿主快捷命令实时查询入口。
+/// 完整继承宿主快捷命令模块的路径一致性与冲突拒绝边界，绝不擅自停止路径不一致的旧进程。
+pub(crate) async fn describe_app_host_shortcuts_for_cli(
+    app_handle: AppHandle,
+    state: Arc<AppLifecycleManager>,
+    app: &RegisteredAppLaunchConfig,
+    launch_policy: AppHostShortcutLaunchPolicy,
+) -> Result<Vec<crate::app_registry::AppRuntimeDeclaration>, String> {
+    describe_app_host_shortcuts(app_handle, state, app, launch_policy)
+        .await
+        .map_err(|error| error.message)
+}
+
 #[tauri::command]
 pub(crate) async fn app_host_shortcut_list(
     app_handle: AppHandle,

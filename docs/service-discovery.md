@@ -180,6 +180,6 @@ Fast Window 在**全部受管启动路径**（主页启动/重启、快捷命令
 
 ## 七、保留项与联调核查清单
 
-- **保留项**：既有窗口控制（`show` / `hide` / `toggle` / `close`）、宿主快捷命令读取（`describeHostShortcuts`）、应用注册与升级回滚、开发控制台及 `fw-dev`（已移除旧 `capability` 动作，`env` 显示 `FW_HOST_SERVICE_URL` 与完全脱敏的 `FW_HOST_SERVICE_TOKEN`）保持可用。
+- **保留项**：既有窗口控制（`show` / `hide` / `toggle` / `close`）、宿主快捷命令读取（`describeHostShortcuts`）、应用注册与升级回滚、开发控制台及官方 FastWindow CLI（`fwin`，聚焦宿主与应用管理的五大控制域，已移除旧 `cap` / `capability` 命令，`host env` 展示 `FW_HOST_SERVICE_URL` 与完全打码的 `FW_HOST_SERVICE_TOKEN`）保持可用。
 - **下一轮提供方（如收藏集）联调核查**：随包放置 `fw-capabilities.json`、在 `POST /control` 实现 `getServiceConnection` 返回独立业务连接对象、确保业务通道与宿主控制通道权限隔离。
 - **下一轮消费方（如 Quick Bar）联调核查**：读取 `FW_HOST_SERVICE_URL` 与 `FW_HOST_SERVICE_TOKEN`、通过 `GET /services?protocol=text-selection.actions` 发现与 `POST /services/connect` 按三元组取连接、按会话内存缓存并处理被动失效，不持久化连接对象。

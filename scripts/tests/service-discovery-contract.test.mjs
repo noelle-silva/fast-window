@@ -11,17 +11,20 @@ const FORBIDDEN_LEGACY_SYMBOLS = [
   'FW_HOST_CAPABILITY_TOKEN',
   '/capability/invoke',
   '/capability/query-options',
+  '/v1/capabilities/',
   'describeCapabilities',
   'invokeCapability',
   'queryCapabilityOptions',
   'app_capability_env_vars',
   'fw-host-capability-server-ready',
+  'CAPABILITY_TIMEOUT',
 ]
 
 const FORBIDDEN_LEGACY_PATHS = [
   'src-tauri/src/capability_server.rs',
   'src-tauri/src/capability_server',
   'src-tauri/src/app_capabilities.rs',
+  'src-tauri/src/cli_control/handlers/capabilities.rs',
 ]
 
 function walkFiles(dir, extensions, { excludeDirs = [] } = {}) {
@@ -47,7 +50,7 @@ function walkFiles(dir, extensions, { excludeDirs = [] } = {}) {
 function activeHostSourceFiles() {
   return [
     ...walkFiles(path.join(REPO_ROOT, 'src-tauri', 'src'), ['.rs']),
-    ...walkFiles(path.join(REPO_ROOT, 'FW-dev-cli', 'src'), ['.rs']),
+    ...walkFiles(path.join(REPO_ROOT, 'fastwindow-cli', 'src'), ['.rs']),
     ...walkFiles(path.join(REPO_ROOT, 'src'), ['.ts', '.tsx'], {
       excludeDirs: ['src/plugins'],
     }),
@@ -61,7 +64,7 @@ test('旧能力代理模块已彻底退役，无残留目录或源文件', () =>
   assert.deepEqual(leftovers, [], `存在未退役的旧能力代理路径: ${leftovers.join(', ')}`)
 })
 
-test('现役宿主源码、前端与 fw-dev 不含旧能力协议路由、旧环境变量与运行时枚举符号', () => {
+test('现役宿主源码、前端与 fwin 不含旧能力协议路由、旧环境变量与运行时枚举符号', () => {
   const violations = []
   for (const file of activeHostSourceFiles()) {
     const isTestFile = file.rel.endsWith('.test.ts')

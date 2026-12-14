@@ -310,7 +310,7 @@ async function verifyInsideLease(startedAt) {
     report.steps.push({ step: 'data-isolation', status: 'pass' })
 
     const healthResult = runFwDev(fwDevBinary, devConsolePort, ['health'])
-    if (healthResult.status !== 0 || !healthResult.stdout.includes('dev 控制台在线') || !healthResult.stdout.includes(`监听端口 ${devConsolePort}`)) {
+    if (healthResult.status !== 0 || !healthResult.stdout.includes('Fast Window 控制服务在线') || !healthResult.stdout.includes(`监听端口 ${devConsolePort}`)) {
       throw new VerificationError(
         `fw-dev health 失败（exit=${healthResult.status}）\nstdout:\n${healthResult.stdout}\nstderr:\n${healthResult.stderr}`,
       )
@@ -351,6 +351,16 @@ async function verifyInsideLease(startedAt) {
     if (!registryAfterRegister || !registryAfterRegister.toString('utf8').includes('synthetic-demo')) {
       throw new VerificationError(`注册表未持久化到租约数据目录：${registryPath}`)
     }
+    const persistedRecords = JSON.parse(registryAfterRegister.toString('utf8'))
+    const registeredDemo = Array.isArray(persistedRecords)
+      ? persistedRecords.find(item => item?.id === 'synthetic-demo')
+      : null
+    if (!registeredDemo || !Array.isArray(registeredDemo.commands) || registeredDemo.commands.length !== 0) {
+      throw new VerificationError(
+        `新注册应用默认不应自动添加快捷图标，实际 commands=${JSON.stringify(registeredDemo?.commands)}`,
+      )
+    }
+    pass('fw-dev register empty commands', 'commands=[]')
 
     const appsAfterRegister = runFwDev(fwDevBinary, devConsolePort, ['apps'])
     if (

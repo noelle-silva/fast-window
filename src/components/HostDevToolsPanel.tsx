@@ -183,7 +183,7 @@ export default function HostDevToolsPanel({ panelSx }: HostDevToolsPanelProps) {
               portPinned
                 ? `由 ${portView?.launchConfigFile ?? 'launch.local.json'} 按分支指定，本面板不可改`
                 : portView
-                  ? `默认 ${portView.defaultPort}；fw-dev 需设为同一个值`
+                  ? `默认 ${portView.defaultPort}；fwin 需设为同一个值`
                   : '仅在 dev 宿主可配置'
             }
             inputProps={{ 'aria-label': 'Dev 控制台端口' }}

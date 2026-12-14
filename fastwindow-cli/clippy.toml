@@ -1,4 +1,4 @@
-# fw-dev 命令行 crate 的 Clippy 配置。
+# FastWindow CLI (fwin) crate 的 Clippy 配置。
 #
 # 1. 认知复杂度阈值：单函数超过 30 即视为不可维护，必须拆分职责。
 cognitive-complexity-threshold = 30

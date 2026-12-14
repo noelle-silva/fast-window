@@ -34,8 +34,8 @@ impl ConnectionField {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AppServiceConfigSaveResult {
-    field: String,
-    value: String,
+    pub(crate) field: String,
+    pub(crate) value: String,
 }
 
 /// 把服务应用的端口/钥匙保存进固定画像（应用包目录下的 data/service-profile.json）。
