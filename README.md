@@ -157,5 +157,5 @@ pnpm run fwin:release:dry   # 编译、打包、预演发布（不上传、不�
 pnpm run fwin:release       # 正式发布
 ```
 
-<!-- edm-dep: package.json @ 8c08ed308ff8 -->
-<!-- edm-dep: src-tauri/Cargo.toml @ 8c08ed308ff8 -->
+<!-- edm-dep: package.json @ 06c2d97ee21f -->
+<!-- edm-dep: src-tauri/Cargo.toml @ 87d5a279b1cb -->
