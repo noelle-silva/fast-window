@@ -9,7 +9,6 @@ use crate::host_actions::target::{self, AppCatalogEntry, TargetResolution};
 use crate::host_actions::{self, HostActionError};
 
 pub(crate) mod apps;
-pub(crate) mod capabilities;
 pub(crate) mod host;
 pub(crate) mod service;
 pub(crate) mod store;

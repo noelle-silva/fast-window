@@ -8,9 +8,11 @@ use serde_json::{json, Map, Value};
 use tauri::AppHandle;
 use tauri_plugin_global_shortcut::Shortcut;
 
-use crate::app_capabilities::{describe_app_host_shortcuts, AppCapabilityLaunchPolicy};
+use crate::app_host_shortcuts::{
+    describe_app_host_shortcuts_for_cli, AppHostShortcutLaunchPolicy,
+};
 use crate::app_lifecycle::manager::{app_status_inner, app_stop_with_mode, AppLifecycleManager, AppStopMode};
-use crate::app_lifecycle::{AppLaunchOptions, RegisteredAppLaunchConfig};
+use crate::app_lifecycle::RegisteredAppLaunchConfig;
 use crate::app_registry::{
     app_registry_remove, app_registry_update, load_registered_app_record,
     load_registered_app_records, upsert_registered_app_record,
@@ -359,15 +361,14 @@ pub(crate) fn handle_shortcuts_list(
         Err(error) => return err_response(400, "INVALID_APP", error),
     };
     let policy = if req.wake {
-        AppCapabilityLaunchPolicy::AllowLaunch
+        AppHostShortcutLaunchPolicy::AllowLaunch
     } else {
-        AppCapabilityLaunchPolicy::RunningOnly
+        AppHostShortcutLaunchPolicy::RunningOnly
     };
-    let live = match tauri::async_runtime::block_on(describe_app_host_shortcuts(
+    let live = match tauri::async_runtime::block_on(describe_app_host_shortcuts_for_cli(
         app.clone(),
         lifecycle.clone(),
         &launch_cfg,
-        AppLaunchOptions::default(),
         policy,
     )) {
         Ok(items) => items,

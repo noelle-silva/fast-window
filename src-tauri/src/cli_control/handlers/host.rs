@@ -118,19 +118,25 @@ pub(crate) fn handle_info(app: &AppHandle) -> ApiResult {
     }))
 }
 
-pub(crate) fn handle_env() -> ApiResult {
-    let vars = crate::capability_server::capability_server_env_vars()
+pub(crate) fn format_host_env_vars(raw_vars: Vec<(String, String)>) -> Value {
+    let vars = raw_vars
         .into_iter()
         .map(|(name, value)| {
             let masked = if name.to_ascii_uppercase().contains("TOKEN") {
-                crate::cli_control::auth::mask_token(&value)
+                "…".to_string()
             } else {
                 value
             };
             json!({ "name": name, "value": masked })
         })
         .collect::<Vec<_>>();
-    ok_data(json!({ "vars": vars }))
+    json!({ "vars": vars })
+}
+
+pub(crate) fn handle_env() -> ApiResult {
+    ok_data(format_host_env_vars(
+        crate::service_platform::host_service_env_vars(),
+    ))
 }
 
 pub(crate) fn handle_settings_get(app: &AppHandle) -> ApiResult {

@@ -28,8 +28,8 @@ use crate::cli_control::handlers::apps::{
     validate_app_patch, ShortcutUpsertInput,
 };
 use crate::cli_control::handlers::host::{
-    parse_focus_mode, parse_window_action, validate_host_settings_patch, validate_toast_message,
-    HostWindowAction,
+    format_host_env_vars, parse_focus_mode, parse_window_action, validate_host_settings_patch,
+    validate_toast_message, HostWindowAction,
 };
 use crate::cli_control::handlers::service::validate_service_config_input;
 use crate::cli_control::handlers::store::{
@@ -388,6 +388,51 @@ fn service_config_and_host_settings_and_window_validation() {
     assert!(validate_toast_message("更新完成").is_ok());
 }
 
+#[test]
+fn host_env_vars_fully_mask_service_tokens_without_prefix_or_suffix() {
+    let secret = "fw-host-service-0123456789abcdef0123456789abcdef";
+    let formatted = format_host_env_vars(vec![
+        (
+            "FW_HOST_SERVICE_URL".to_string(),
+            "http://127.0.0.1:54321".to_string(),
+        ),
+        ("FW_HOST_SERVICE_TOKEN".to_string(), secret.to_string()),
+    ]);
+    let vars = formatted["vars"].as_array().expect("vars array");
+    assert_eq!(vars.len(), 2);
+    assert_eq!(vars[0]["name"], "FW_HOST_SERVICE_URL");
+    assert_eq!(vars[0]["value"], "http://127.0.0.1:54321");
+    assert_eq!(vars[1]["name"], "FW_HOST_SERVICE_TOKEN");
+    assert_eq!(vars[1]["value"], "…");
+    let rendered = vars[1]["value"].as_str().unwrap();
+    assert!(!rendered.contains("fw-host"));
+    assert!(!rendered.contains("cdef"));
+}
+
+#[test]
+fn retired_capability_routes_are_not_registered_on_control_server() {
+    let server = EphemeralTestServer::start(None).expect("start server");
+    let port = server.port();
+    for route in [
+        "/v1/capabilities/list",
+        "/v1/capabilities/options",
+        "/v1/capabilities/invoke",
+    ] {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        let req = format!(
+            "POST {route} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+        );
+        stream.write_all(req.as_bytes()).unwrap();
+        let mut resp = String::new();
+        stream.read_to_string(&mut resp).unwrap();
+        assert!(
+            resp.starts_with("HTTP/1.1 404"),
+            "已退役路由 {route} 必须返回 404，实际: {resp}"
+        );
+    }
+    server.stop();
+}
+
 proptest! {
     #![proptest_config(ProptestConfig {
         failure_persistence: None,
@@ -412,5 +457,13 @@ proptest! {
         if let Ok(value) = serde_json::from_str::<Value>(&raw) {
             let _ = parse_store_catalog(&value);
         }
+    }
+
+    #[test]
+    fn host_env_token_masking_never_leaks_any_character(token in ".{1,128}") {
+        let formatted = format_host_env_vars(vec![
+            ("FW_HOST_SERVICE_TOKEN".to_string(), token),
+        ]);
+        prop_assert_eq!(formatted["vars"][0]["value"].as_str(), Some("…"));
     }
 }

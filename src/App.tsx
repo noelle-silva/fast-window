@@ -28,7 +28,7 @@ import PluginContextMenu, { type ContextMenuAction } from './PluginContextMenu'
 import AppActivationView from './apps/AppActivationView'
 import AppDetailDialog from './apps/AppDetailDialog'
 import { useRegisteredApps } from './apps/useRegisteredApps'
-import { getAppStatuses, launchApp, openAppFolder, restartApp } from './apps/appLauncher'
+import { getAppStatuses, launchAppWithFeedback, openAppFolder, restartApp } from './apps/appLauncher'
 import {
   appStopConfirmLabel,
   appStopDialogDescription,
@@ -384,10 +384,10 @@ function App() {
 
   const activateRegisteredAppShortcut = useCallback(async (app: RegisteredApp, shortcut: RegisteredAppShortcut) => {
     try {
-      await launchApp(app, 'show', shortcut.id)
-    } catch (error: any) {
-      console.warn('[app] shortcut activation failed:', error)
-      showToast(String(error?.message || error || '打开快捷入口失败'))
+      await launchAppWithFeedback(app, 'show', showToast, {
+        command: shortcut.id,
+        fallbackMessage: '打开快捷入口失败',
+      })
     } finally {
       window.setTimeout(() => void refreshCurrentAppStatuses(), 500)
     }
@@ -395,13 +395,9 @@ function App() {
 
   const launchRegisteredApp = useCallback(async (app: RegisteredApp) => {
     try {
-      await launchApp(app, 'show')
-    } catch (error: any) {
-      console.warn('[app] launch failed:', error)
-      // 窗口应用维持原有静默失败行为，服务应用需要把"已在运行"等状态提示给用户
-      if (app.appKind === 'service-app') {
-        showToast(String(error?.message || error || '启动应用失败'))
-      }
+      await launchAppWithFeedback(app, 'show', showToast, {
+        fallbackMessage: '启动应用失败',
+      })
     } finally {
       window.setTimeout(() => void refreshCurrentAppStatuses(), 500)
     }

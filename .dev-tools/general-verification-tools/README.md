@@ -13,6 +13,7 @@
 | [verify-ui-light](verify-ui-light/README.md) | `eucli-inst` 租约内的轻量界面直连档：受控浏览器适配层 + 无头 CDP 验证主页应用与快捷入口搜索、设置、应用商店与应用注册视图 | `node .dev-tools/general-verification-tools/verify-ui-light/run.mjs` |
 | [verify-ui-property](verify-ui-property/README.md) | `eucli-inst` 租约内的固定种子 UI 状态机探索：主页搜索、列表点击、各宿主页与设置页签随机转移，每步核验根容器非空与 0 console error / 0 pageerror | `node .dev-tools/general-verification-tools/verify-ui-property/run.mjs` |
 | [verify-host-silent](verify-host-silent/README.md) | `eucli-inst` 租约内的真实静默桌面宿主实机档：0 可见窗口、WebView2 CDP、数据隔离与真实 `fwin` 注册正/负向闭环 | `node .dev-tools/general-verification-tools/verify-host-silent/run.mjs` |
+| [verify-service-discovery](verify-service-discovery/README.md) | `eucli-inst` 租约内的真实宿主 + 模拟应用服务发现与直连端到端验收（覆盖发现、隔离、精确连接、3 秒超时、透明转交、重启重连与双宿主多实例隔离） | `node .dev-tools/general-verification-tools/verify-service-discovery/run.mjs` |
 | [verify-testdata](verify-testdata/README.md) | `eucli-inst` 租约内的测试数据端到端验证：生成器契约自检、`showcase` 真实宿主装载与界面展示、故障样本负向注册与注册表零篡改 | `node .dev-tools/general-verification-tools/verify-testdata/run.mjs` |
 
 `verify-ui-light`、`verify-ui-property`、`verify-host-silent` 与 `verify-testdata` 共用 [lib](lib/) 下的零依赖驱动：
@@ -32,8 +33,8 @@
 | `verify-unit` | `atom-test-scripts` → `atom-test-unit` → `atom-test-property` → `atom-test-rust` → `atom-test-secret-scan` → `atom-test-testdata` | 构建脚本单测、前端单测与治理契约、TS 属性测试、双 Rust crate 测试（含 `proptest`）、密钥扫描原子单测、测试数据生成器与端到端验证原子单测 |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 轻量界面直连档 + 固定种子 UI 状态机探索 |
 | `verify-fast` | `verify-static` → `atom-test-property` → `atom-ui-light` | 快速反馈：静态门禁、属性测试与轻量界面直连档 |
-| `verify-e2e` | `atom-ui-light` → `atom-host-silent` | 两档宿主隔离实机验证 |
-| `verify-all` | `verify-static` → `verify-unit` → `verify-ui-fast` → `atom-inst-testdata` → `atom-host-silent` | 全量闭环：静态、单测、界面实机、测试数据端到端与真实静默宿主 |
+| `verify-e2e` | `atom-ui-light` → `atom-host-silent` → `atom-service-discovery` | 宿主隔离实机与模拟应用服务发现直连验收 |
+| `verify-all` | `verify-static` → `verify-unit` → `verify-ui-fast` → `atom-inst-testdata` → `atom-host-silent` → `atom-service-discovery` | 全量闭环：静态、单测、界面实机、测试数据端到端、真实静默宿主与服务发现直连 |
 
 在仓库根运行封装：
 

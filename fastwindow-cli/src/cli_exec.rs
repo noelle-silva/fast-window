@@ -409,19 +409,6 @@ fn execute_remote(
         Command::ServiceSet { target, port, key, dry_run } => {
             execute_service_set(&client, target, *port, key.as_ref(), *dry_run, json_mode, stdin)
         }
-        Command::CapList { target, wake } => v1_post(
-            &client,
-            "/v1/capabilities/list",
-            &json!({ "target": target, "wake": wake }),
-            "cap.list",
-            json_mode,
-        ),
-        Command::CapOptions { target, capability_id, option_source, config, wake } => {
-            execute_cap_options(&client, target, capability_id, option_source, config.as_ref(), *wake, json_mode, stdin)
-        }
-        Command::CapInvoke { target, capability_id, input, config } => {
-            execute_cap_invoke(&client, target, capability_id, input.as_ref(), config.as_ref(), json_mode, stdin)
-        }
         Command::HostInfo => v1_get(&client, "/v1/host/info", "host.info", json_mode),
         Command::HostEnv => v1_get(&client, "/v1/host/env", "host.env", json_mode),
         Command::HostSettings => v1_get(&client, "/v1/host/settings", "host.settings", json_mode),
@@ -566,67 +553,6 @@ fn execute_service_set(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
-fn execute_cap_options(
-    client: &Client,
-    target: &str,
-    capability_id: &str,
-    option_source: &str,
-    config: Option<&TextInput>,
-    wake: bool,
-    json_mode: bool,
-    stdin: &mut dyn Read,
-) -> Rendered {
-    let cfg_val = match read_optional_json(config, stdin) {
-        Ok(val) => val,
-        Err(err) => return render::err_response(json_mode, "cap.options", exit_code::USAGE_ERROR, "INVALID_JSON", &err, None),
-    };
-    v1_post(
-        client,
-        "/v1/capabilities/options",
-        &json!({
-            "target": target,
-            "capabilityId": capability_id,
-            "optionSource": option_source,
-            "config": cfg_val,
-            "wake": wake,
-        }),
-        "cap.options",
-        json_mode,
-    )
-}
-
-fn execute_cap_invoke(
-    client: &Client,
-    target: &str,
-    capability_id: &str,
-    input: Option<&TextInput>,
-    config: Option<&TextInput>,
-    json_mode: bool,
-    stdin: &mut dyn Read,
-) -> Rendered {
-    let in_val = match read_optional_json(input, stdin) {
-        Ok(val) => val,
-        Err(err) => return render::err_response(json_mode, "cap.invoke", exit_code::USAGE_ERROR, "INVALID_JSON", &err, None),
-    };
-    let cfg_val = match read_optional_json(config, stdin) {
-        Ok(val) => val,
-        Err(err) => return render::err_response(json_mode, "cap.invoke", exit_code::USAGE_ERROR, "INVALID_JSON", &err, None),
-    };
-    v1_post(
-        client,
-        "/v1/capabilities/invoke",
-        &json!({
-            "target": target,
-            "capabilityId": capability_id,
-            "input": in_val,
-            "config": cfg_val,
-        }),
-        "cap.invoke",
-        json_mode,
-    )
-}
-
 fn read_text_input(input: &TextInput, stdin: &mut dyn Read) -> Result<String, String> {
     match input {
         TextInput::Inline(text) => Ok(text.clone()),
@@ -641,15 +567,6 @@ fn read_text_input(input: &TextInput, stdin: &mut dyn Read) -> Result<String, St
             std::fs::read_to_string(path).map_err(|e| format!("读取文件失败 {path}: {e}"))
         }
     }
-}
-
-fn read_optional_json(input: Option<&TextInput>, stdin: &mut dyn Read) -> Result<Value, String> {
-    let Some(src) = input else {
-        return Ok(json!({}));
-    };
-    let raw = read_text_input(src, stdin)?;
-    let clean = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
-    serde_json::from_str::<Value>(clean).map_err(|e| format!("JSON 参数解析失败: {e}"))
 }
 
 fn parse_json_object(raw: &str) -> Result<Map<String, Value>, String> {

@@ -178,6 +178,8 @@ fn help_and_guide_are_strictly_separated() {
     assert!(help_out.text.contains("fwin"));
     assert!(help_out.text.contains("--json"));
     assert!(help_out.text.contains("guide"));
+    assert!(!help_out.text.contains("cap "), "主帮助不应包含已退役的 cap 命令组");
+    assert!(!help_out.text.contains("能力 API"), "主帮助不应宣传已退役的能力 API");
 
     let guide_list = cli::parse(&["guide".to_string()]).expect("guide list parses");
     let list_out = cli::execute(
@@ -195,6 +197,19 @@ fn help_and_guide_are_strictly_separated() {
     assert_eq!(ai_out.exit_code, exit_code::OK);
     assert!(ai_out.text.contains("--json"));
     assert!(ai_out.text.contains("退出码"));
+    assert!(!ai_out.text.contains("fwin cap"), "guide ai 不得引用已退役的 fwin cap");
+
+    let guide_overview = cli::parse(&["guide".to_string(), "overview".to_string()]).expect("overview parses");
+    let overview_out = cli::execute(&guide_overview, &ConfigSource::InMemory(ConfigFile::default()), &mut empty);
+    assert_eq!(overview_out.exit_code, exit_code::OK);
+    assert!(overview_out.text.contains("五大控制能力域"));
+    assert!(!overview_out.text.contains("`cap`"));
+
+    let guide_boundaries = cli::parse(&["guide".to_string(), "boundaries".to_string()]).expect("boundaries parses");
+    let boundaries_out = cli::execute(&guide_boundaries, &ConfigSource::InMemory(ConfigFile::default()), &mut empty);
+    assert_eq!(boundaries_out.exit_code, exit_code::OK);
+    assert!(!boundaries_out.text.contains("fwin cap"));
+    assert!(boundaries_out.text.contains("快捷命令"));
 
     let guide_unknown = cli::parse(&["guide".to_string(), "nonexistent".to_string()]).expect("parse");
     let err_out = cli::execute(
@@ -215,6 +230,7 @@ fn version_reports_fwin_and_supports_json() {
     let parsed = parse_json_output(&out.text);
     assert_eq!(parsed["ok"], true);
     assert_eq!(parsed["data"]["name"], "fwin");
+    assert_eq!(parsed["data"]["version"], "0.3.0");
     assert_eq!(parsed["data"]["version"], env!("CARGO_PKG_VERSION"));
 }
 
@@ -377,7 +393,7 @@ fn not_found_and_ambiguous_errors_map_to_exit_code_6() {
 }
 
 // =========================================================================
-// 4. 六大增强控制能力域 HTTP 契约锁定
+// 4. 五大宿主管理控制能力域 HTTP 契约锁定与旧能力命令退役校验
 // =========================================================================
 
 #[test]
@@ -539,34 +555,94 @@ fn service_info_and_config_support_stdin_key_file() {
 }
 
 #[test]
-fn capability_invoke_supports_stdin_json_input_avoiding_shell_escaping() {
+fn retired_capability_commands_and_aliases_are_rejected() {
+    for raw_args in [
+        vec!["cap"],
+        vec!["cap", "list", "ai-once"],
+        vec!["cap", "options", "ai-once", "ask", "--source", "models"],
+        vec!["cap", "invoke", "ai-once", "ask"],
+        vec!["capability", "ai-once"],
+        vec!["--json", "cap", "list", "ai-once"],
+        vec!["--json", "capability", "ai-once"],
+    ] {
+        let args: Vec<String> = raw_args.into_iter().map(String::from).collect();
+        let err = cli::parse(&args).expect_err(&format!("已退役命令必须拒绝解析: {:?}", args));
+        assert_eq!(err.exit_code, exit_code::USAGE_ERROR);
+        assert_eq!(err.code, "INVALID_ARGUMENT");
+    }
+}
+
+#[test]
+fn app_update_supports_stdin_json_patch_avoiding_shell_escaping() {
     let host = StubHost::start(|req| {
         assert_eq!(req.method, "POST");
-        assert_eq!(req.path, "/v1/capabilities/invoke");
+        assert_eq!(req.path, "/v1/apps/update");
         MockResponse::ok(json!({
             "ok": true,
             "data": {
-                "appId": "ai-once",
-                "capabilityId": "ask",
-                "text": "回答成功",
-                "response": { "text": "回答成功" }
+                "appId": "venera",
+                "dryRun": false,
+                "before": { "id": "venera", "name": "Venera" },
+                "after": { "id": "venera", "name": "漫画\"精选\"\n第二行" }
             }
         }))
     });
 
     let out = host.run_with_stdin(
-        &["cap", "invoke", "ai-once", "ask", "--input-file", "-", "--json"],
-        r#"{"prompt":"你好，带\"引号\"与换行\n的第二行"}"#,
+        &["app", "update", "venera", "--patch-file", "-", "--json"],
+        r#"{"name":"漫画\"精选\"\n第二行"}"#,
     );
     assert_eq!(out.exit_code, exit_code::OK, "{}", out.text);
     let parsed = parse_json_output(&out.text);
-    assert_eq!(parsed["data"]["text"], "回答成功");
+    assert_eq!(parsed["data"]["after"]["name"], "漫画\"精选\"\n第二行");
 
     let reqs = host.recorded();
     let body: Value = serde_json::from_str(&reqs[0].body).unwrap();
-    assert_eq!(body["target"], "ai-once");
-    assert_eq!(body["capabilityId"], "ask");
-    assert_eq!(body["input"]["prompt"], "你好，带\"引号\"与换行\n的第二行");
+    assert_eq!(body["target"], "venera");
+    assert_eq!(body["patch"]["name"], "漫画\"精选\"\n第二行");
+}
+
+#[test]
+fn shortcut_list_live_and_host_env_match_v1_contract() {
+    let host = StubHost::start(|req| match (req.method.as_str(), req.path.as_str()) {
+        ("POST", "/v1/apps/shortcuts/list") => MockResponse::ok(json!({
+            "ok": true,
+            "data": {
+                "appId": "venera",
+                "name": "Venera",
+                "registered": [],
+                "live": [{ "id": "open", "title": "打开" }]
+            }
+        })),
+        ("GET", "/v1/host/env") => MockResponse::ok(json!({
+            "ok": true,
+            "data": {
+                "vars": [
+                    { "name": "FW_HOST_SERVICE_URL", "value": "http://127.0.0.1:54321" },
+                    { "name": "FW_HOST_SERVICE_TOKEN", "value": "…" }
+                ]
+            }
+        })),
+        _ => MockResponse::with_status(404, json!({ "ok": false, "code": "NOT_FOUND", "message": "unexpected" })),
+    });
+
+    let sc = host.run(&["app", "shortcut", "list", "venera", "--live", "--wake", "--json"]);
+    assert_eq!(sc.exit_code, exit_code::OK, "{}", sc.text);
+    let sc_json = parse_json_output(&sc.text);
+    assert_eq!(sc_json["data"]["live"][0]["id"], "open");
+
+    let env_alias = host.run(&["env", "--json"]);
+    assert_eq!(env_alias.exit_code, exit_code::OK, "{}", env_alias.text);
+    let env_json = parse_json_output(&env_alias.text);
+    assert_eq!(env_json["data"]["vars"][0]["name"], "FW_HOST_SERVICE_URL");
+    assert_eq!(env_json["data"]["vars"][1]["name"], "FW_HOST_SERVICE_TOKEN");
+    assert_eq!(env_json["data"]["vars"][1]["value"], "…");
+
+    let reqs = host.recorded();
+    let sc_body: Value = serde_json::from_str(&reqs[0].body).unwrap();
+    assert_eq!(sc_body["target"], "venera");
+    assert_eq!(sc_body["live"], true);
+    assert_eq!(sc_body["wake"], true);
 }
 
 #[test]

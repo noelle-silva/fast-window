@@ -102,7 +102,7 @@ where
             break;
         }
         let handler = dispatch.clone();
-        // 每个请求在独立线程处理，避免耗时商店等待或能力调用阻塞 `/health` 与其他请求。
+        // 每个请求在独立线程处理，避免耗时商店等待或长请求阻塞 `/health` 与其他请求。
         let _ = thread::Builder::new()
             .name("fw-cli-control-req".to_string())
             .spawn(move || {
@@ -181,15 +181,6 @@ fn dispatch_v1(
         }
         ("POST", "/v1/service/info") => handlers::service::handle_info(&request.body, app),
         ("POST", "/v1/service/config") => handlers::service::handle_config(&request.body, app),
-        ("POST", "/v1/capabilities/list") => {
-            handlers::capabilities::handle_list(&request.body, app, lifecycle)
-        }
-        ("POST", "/v1/capabilities/options") => {
-            handlers::capabilities::handle_options(&request.body, app, lifecycle)
-        }
-        ("POST", "/v1/capabilities/invoke") => {
-            handlers::capabilities::handle_invoke(&request.body, app, lifecycle)
-        }
         ("GET", "/v1/host/info") => handlers::host::handle_info(app),
         ("GET", "/v1/host/env") => handlers::host::handle_env(),
         ("GET", "/v1/host/settings") => handlers::host::handle_settings_get(app),

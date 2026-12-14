@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::AppHandle;
 
-use crate::app_capabilities::{describe_app_capabilities, AppCapabilityLaunchPolicy};
 use crate::app_lifecycle::manager::{
     app_status_inner, app_stop_with_mode, AppRuntimePhase, AppStopMethod, AppStopMode,
 };
@@ -27,10 +26,8 @@ use target::{AppCandidate, AppCatalogEntry, TargetResolution};
 const HOST_SCOPE_ID: &str = "host";
 const HOST_SCOPE_NAME: &str = "宿主环境";
 
-/// 变量名里出现这个片段即视为机密：能力服务 token 绝不能原样出现在窗口或脚本响应里。
+/// 变量名里出现这个片段即视为机密：平台服务 token 绝不能在窗口或脚本响应里露出任何原文片段。
 const SECRET_NAME_MARKER: &str = "TOKEN";
-/// 保留的前缀长度：足够认出「还是同一个 token」，又不足以拿去用。
-const SECRET_PREFIX_CHARS: usize = 12;
 const SECRET_MASK: &str = "…";
 
 /// 宿主可对外调度的应用动作。
@@ -50,9 +47,7 @@ pub(crate) enum HostAppAction {
     List,
     Folder,
     Info,
-    /// 读取某个应用当前声明的能力 API；只问运行中的应用，不替用户启动。
-    Capability,
-    /// 看宿主注入的能力服务环境变量；与任何应用目标无关。
+    /// 看宿主注入的平台服务环境变量；与任何应用目标无关。
     Env,
     /// 注册一个尚未登记的应用：目标是一个已安装应用的可执行文件路径。
     ///
@@ -68,18 +63,15 @@ impl HostAppAction {
             Self::Stop | Self::ForceStop | Self::Restart => running,
             Self::Start => !running,
             Self::Status | Self::List | Self::Folder | Self::Info => true,
-            // capability 拒绝批量，env / register 完全忽略目标：三者都不存在「有哪些应用符合」这回事。
-            Self::Capability | Self::Env | Self::Register => false,
+            // env / register 完全忽略目标：不存在「有哪些应用符合」这回事。
+            Self::Env | Self::Register => false,
         }
     }
 
     fn permits_all_target(self) -> bool {
         // list 本身就是「看全部」，命令解析层已拒绝用户写 list <目标>；
-        // folder / capability / register 问的永远是「哪一个应用」，批量没有语义。
-        !matches!(
-            self,
-            Self::Folder | Self::Capability | Self::Register
-        )
+        // folder / register 问的永远是「哪一个应用」，批量没有语义。
+        !matches!(self, Self::Folder | Self::Register)
     }
 
     fn stop_mode(self) -> Option<AppStopMode> {
@@ -100,7 +92,6 @@ impl HostAppAction {
             Self::List => "list",
             Self::Folder => "folder",
             Self::Info => "info",
-            Self::Capability => "capability",
             Self::Env => "env",
             Self::Register => "register",
         }
@@ -193,9 +184,6 @@ pub(crate) enum HostAppOutcome {
         version: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         app_kind: Option<String>,
-    },
-    Capability {
-        items: Vec<crate::app_registry::AppRuntimeDeclaration>,
     },
     Env {
         vars: Vec<HostEnvVar>,
@@ -372,7 +360,6 @@ async fn execute(
         HostAppAction::Status | HostAppAction::List => status_app(manager, &entry.id),
         HostAppAction::Folder => open_folder(app, &entry.id),
         HostAppAction::Info => read_info(app, &entry.id),
-        HostAppAction::Capability => read_capabilities(app, manager, &entry.id).await,
         // env 与 register 已在 dispatch 里结算，永远不会带着目标走到这里。
         HostAppAction::Env => unreachable!("env 由 dispatch 提前结算，不进入单目标执行"),
         HostAppAction::Register => {
@@ -426,9 +413,6 @@ async fn launch_registered_app(
     config: RegisteredAppLaunchConfig,
 ) -> Result<AppLaunchOutcome, String> {
     let args = build_registered_app_launch_args(&config, "show", None);
-    let options = AppLaunchOptions {
-        extra_envs: crate::app_capabilities::app_capability_env_vars(),
-    };
 
     app_launch_inner_with_cold_start_policy_and_options(
         app.clone(),
@@ -437,7 +421,7 @@ async fn launch_registered_app(
         config.path,
         args,
         AppColdStartPolicy::Allow,
-        options,
+        AppLaunchOptions::default(),
     )
     .await
 }
@@ -473,27 +457,6 @@ fn read_info(app: &AppHandle, app_id: &str) -> Result<HostAppOutcome, String> {
         version: optional_field(&record, "version"),
         app_kind: optional_field(&record, "appKind"),
     })
-}
-
-/// 读取应用运行时的能力声明。
-///
-/// 只问运行中的应用：能力清单回答的是「此刻真的能调什么」，
-/// 为了一次查询自动拉起应用会让「看一眼」变成有副作用的操作。
-async fn read_capabilities(
-    app: &AppHandle,
-    manager: &Arc<AppLifecycleManager>,
-    app_id: &str,
-) -> Result<HostAppOutcome, String> {
-    let config = launch_config(app, app_id)?;
-    let items = describe_app_capabilities(
-        app.clone(),
-        manager.clone(),
-        &config,
-        AppLaunchOptions::default(),
-        AppCapabilityLaunchPolicy::RunningOnly,
-    )
-    .await?;
-    Ok(HostAppOutcome::Capability { items })
 }
 
 /// 宿主环境只有一份，所以 env 的结果恒为单条。
@@ -573,9 +536,9 @@ fn register_failed(
     }
 }
 
-/// 能力服务尚未启动时宿主不注入任何变量，空列表本身就是答案，无需报错。
+/// 平台服务尚未启动时宿主不注入任何变量，空列表本身就是答案，无需报错。
 fn host_env_vars() -> Vec<HostEnvVar> {
-    crate::app_capabilities::app_capability_env_vars()
+    crate::service_platform::host_service_env_vars()
         .into_iter()
         .map(|(name, value)| HostEnvVar {
             value: mask_secret_value(&name, &value),
@@ -584,16 +547,12 @@ fn host_env_vars() -> Vec<HostEnvVar> {
         .collect()
 }
 
-/// 按变量名判定是否需要脱敏：同一个变量名走到哪里都是机密，值本身不必猜。
+/// 按变量名判定是否需要脱敏：含 TOKEN 的机密变量整体打码，不暴露任何原文前缀。
 fn mask_secret_value(name: &str, value: &str) -> String {
-    if !name.contains(SECRET_NAME_MARKER) {
-        return value.to_string();
-    }
-    if value.chars().count() < SECRET_PREFIX_CHARS {
+    if name.contains(SECRET_NAME_MARKER) {
         return SECRET_MASK.to_string();
     }
-    let head: String = value.chars().take(SECRET_PREFIX_CHARS).collect();
-    format!("{head}{SECRET_MASK}")
+    value.to_string()
 }
 
 fn launch_config(
@@ -728,11 +687,6 @@ mod tests {
             serde_json::to_string(&HostAppAction::Info).unwrap(),
             "\"info\""
         );
-        // 这两个词会被前端联合类型原样消费，必须与窗口里敲的动作词一致。
-        assert_eq!(
-            serde_json::to_string(&HostAppAction::Capability).unwrap(),
-            "\"capability\""
-        );
         assert_eq!(
             serde_json::to_string(&HostAppAction::Env).unwrap(),
             "\"env\""
@@ -840,8 +794,6 @@ mod tests {
         assert!(!HostAppAction::Folder.permits_all_target());
         assert!(HostAppAction::List.permits_all_target());
         assert!(HostAppAction::Info.permits_all_target());
-        // 能力的答案是「这一个应用声明了什么」，批量问没有意义。
-        assert!(!HostAppAction::Capability.permits_all_target());
     }
 
     #[test]
@@ -874,58 +826,29 @@ mod tests {
     }
 
     #[test]
-    fn capability_outcome_serializes_items_as_array() {
-        let outcome = HostAppOutcome::Capability {
-            items: vec![crate::app_registry::AppRuntimeDeclaration {
-                id: "overseer.capability.search".to_string(),
-                title: "搜索".to_string(),
-                kind: Some("capability".to_string()),
-                icon: None,
-                hotkey: None,
-                description: Some("在当前空间里搜索".to_string()),
-                config_fields: Vec::new(),
-            }],
-        };
-
-        let value = serde_json::to_value(outcome).expect("serialize outcome");
-        assert_eq!(value["state"], "capability");
-        let items = value["items"].as_array().expect("items 必须是数组");
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0]["id"], "overseer.capability.search");
-        assert_eq!(items[0]["title"], "搜索");
-        assert_eq!(items[0]["description"], "在当前空间里搜索");
-    }
-
-    #[test]
     fn env_outcome_serializes_vars() {
         let outcome = HostAppOutcome::Env {
             vars: vec![HostEnvVar {
-                name: "FW_HOST_CAPABILITY_URL".to_string(),
+                name: "FW_HOST_SERVICE_URL".to_string(),
                 value: "http://127.0.0.1:54321".to_string(),
             }],
         };
 
         let value = serde_json::to_value(outcome).expect("serialize outcome");
         assert_eq!(value["state"], "env");
-        assert_eq!(value["vars"][0]["name"], "FW_HOST_CAPABILITY_URL");
+        assert_eq!(value["vars"][0]["name"], "FW_HOST_SERVICE_URL");
         assert_eq!(value["vars"][0]["value"], "http://127.0.0.1:54321");
     }
 
     #[test]
     fn masks_secret_values_by_variable_name() {
         assert_eq!(
-            mask_secret_value("FW_HOST_CAPABILITY_TOKEN", "abcdef0123456789abcd"),
-            "abcdef012345…"
+            mask_secret_value("FW_HOST_SERVICE_TOKEN", "fw-host-service-abcdef0123456789"),
+            "…"
         );
-        // 不足 12 位时保留前缀等于泄露全部，只能整体打码。
-        assert_eq!(mask_secret_value("FW_HOST_CAPABILITY_TOKEN", "short"), "…");
+        assert_eq!(mask_secret_value("FW_HOST_SERVICE_TOKEN", "short"), "…");
         assert_eq!(
-            mask_secret_value("FW_HOST_CAPABILITY_TOKEN", "abcdef012345"),
-            "abcdef012345…"
-        );
-        // 非机密的变量原样展示，脱敏只针对名字带 TOKEN 的。
-        assert_eq!(
-            mask_secret_value("FW_HOST_CAPABILITY_URL", "http://127.0.0.1:1"),
+            mask_secret_value("FW_HOST_SERVICE_URL", "http://127.0.0.1:1"),
             "http://127.0.0.1:1"
         );
     }
@@ -946,7 +869,6 @@ mod property_tests {
             Just(HostAppAction::List),
             Just(HostAppAction::Folder),
             Just(HostAppAction::Info),
-            Just(HostAppAction::Capability),
             Just(HostAppAction::Env),
             Just(HostAppAction::Register),
         ]
@@ -1005,7 +927,6 @@ mod property_tests {
             HostAppAction::List,
             HostAppAction::Folder,
             HostAppAction::Info,
-            HostAppAction::Capability,
             HostAppAction::Env,
             HostAppAction::Register,
         ] {

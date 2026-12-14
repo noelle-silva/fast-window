@@ -265,12 +265,6 @@ fn format_v1_human(command: &str, data: &Value) -> String {
                 str_field(data, "path").unwrap_or("-")
             )
         }
-        "cap.invoke" => {
-            let app_id = str_field(data, "appId").unwrap_or("-");
-            let cap_id = str_field(data, "capabilityId").unwrap_or("-");
-            let text = str_field(data, "text").unwrap_or("");
-            format!("✓ {app_id}/{cap_id}\n{text}")
-        }
         "host.toast" => format!("✓ 已发送提示：{}", str_field(data, "message").unwrap_or("")),
         "host.window" => format!("✓ 窗口动作已执行：{}", str_field(data, "action").unwrap_or("")),
         "store.list" => format_store_list(data),

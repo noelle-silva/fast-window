@@ -205,7 +205,7 @@ export default function HostCliControlPanel({ panelSx }: HostCliControlPanelProp
           命令行控制服务（FastWindow CLI / fwin）
         </Typography>
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-          开启后开放本机回环 HTTP 控制面，支持正式版使用 fwin 命令行与 AI 代理管理应用、商店、能力与宿主设置。
+          开启后开放本机回环 HTTP 控制面，支持正式版使用 fwin 命令行与 AI 代理管理应用、快捷命令、商店、服务配置与宿主设置。
         </Typography>
       </Box>
 

@@ -1,6 +1,6 @@
 import { Box, Typography, Button, CircularProgress } from '@mui/material'
 import type { RegisteredApp, AppStatus } from './types'
-import { launchApp } from './appLauncher'
+import { launchAppWithFeedback } from './appLauncher'
 import { appStopToastMessage, stopRegisteredApp } from './appStop'
 import { hostToast } from '../host/hostPrimitives'
 import { hostButtonSx, hostDangerButtonSx } from '../components/hostUiStyles'
@@ -13,6 +13,10 @@ interface AppActivationViewProps {
 }
 
 export default function AppActivationView({ app, status, onBack }: AppActivationViewProps) {
+  const handleLaunch = async () => {
+    await launchAppWithFeedback(app, 'show', hostToast, { fallbackMessage: '启动应用失败' })
+  }
+
   const handleStop = async () => {
     try {
       const result = await stopRegisteredApp(app)
@@ -32,7 +36,7 @@ export default function AppActivationView({ app, status, onBack }: AppActivation
               应用正在运行
             </Typography>
             <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center' }}>
-              <Button variant="text" size="small" sx={hostButtonSx} onClick={() => launchApp(app, 'show')}>
+              <Button variant="text" size="small" sx={hostButtonSx} onClick={() => void handleLaunch()}>
                 唤醒窗口
               </Button>
               <Button variant="text" size="small" sx={hostDangerButtonSx} color="error" onClick={() => void handleStop()}>

@@ -17,24 +17,23 @@ pub const TOPICS: [GuideTopic; 4] = [
     GuideTopic {
         id: "overview",
         title: "FastWindow CLI 总体定位与架构",
-        summary: "薄 CLI 与宿主控制面双二进制拆离原则，以及六大控制能力域",
+        summary: "薄 CLI 与宿主控制面双二进制拆离原则，以及五大控制能力域",
         body: "\
 # FastWindow CLI (fwin) 总体定位与架构
 
-FastWindow CLI（命令 `fwin`）是 Fast Window 宿主平台的官方独立命令行客户端，同时面向人类使用者与 AI Agent。
+FastWindow CLI（命令 `fwin`）是 Fast Window 宿主平台的官方独立命令行客户端，专注于管理 Fast Window 宿主本身与已注册应用，同时面向人类使用者与 AI Agent。
 
 ## 双二进制拆离原则
 - `fwin` 是零 GUI 依赖的薄 HTTP 客户端，只负责解析参数、发往宿主本地控制面并格式化结果；
 - 动作语义、应用注册校验、安全覆盖升级与进程生命周期全部留在 Fast Window 宿主侧；
 - `fwin` 绝不会在后台隐式拉起宿主：宿主未运行或未开启控制服务时直接返回退出码 4 与明确指引。
 
-## 六大控制能力域
+## 五大控制能力域
 1. `app`：应用启停、状态查询、本地注册/取消注册、修改注册配置与宿主快捷命令管理；
 2. `store`：拉取商店目录、检查可更新应用、从商店安装/更新与管理任务进度；
 3. `service`：查看服务类应用声明与连接状态，修改并保存服务端口与密钥；
-4. `cap`：实时发现子应用声明的能力 API、查询动态选项并按需唤醒调用；
-5. `host`：查看宿主目录/环境/设置，调整唤醒热键、焦点模式、开机自启、窗口显隐与 Toast；
-6. `config`：管理 `fwin` 自身的便携配置（地址、端口、控制令牌）。",
+4. `host`：查看宿主目录/环境/设置，调整唤醒热键、焦点模式、开机自启、窗口显隐、Toast 与宿主更新；
+5. `config`：管理 `fwin` 自身的便携配置（地址、端口、控制令牌）。",
     },
     GuideTopic {
         id: "setup",
@@ -81,8 +80,8 @@ FastWindow CLI（命令 `fwin`）是 Fast Window 宿主平台的官方独立命�
 
 ## 3. 避开 Shell 引号转义陷阱
 传递 JSON 载荷、中文多行文本或密钥时，优先使用 `--*-file -` 从标准输入送入：
-- `fwin cap invoke ai-once ask --input-file - --json`
 - `fwin app update venera --patch-file - --dry-run --json`
+- `fwin host toast --message-file - --json`
 
 ## 4. 变更前先用 `--dry-run` 预演
 注册、修改配置、取消注册、商店安装/更新、修改宿主设置等写操作均支持 `--dry-run`，先核对变更前后差异再正式落盘。",
@@ -90,16 +89,16 @@ FastWindow CLI（命令 `fwin`）是 Fast Window 宿主平台的官方独立命�
     GuideTopic {
         id: "boundaries",
         title: "平台架构红线与职责边界",
-        summary: "入口登记与能力 API 分离、实时真相原则、安全覆盖升级",
+        summary: "宿主管理与业务直连分离、宿主快捷命令独立性、安全覆盖升级",
         body: "\
 # 平台架构红线与职责边界
 
-1. **入口登记与能力开放严格分离**：
-   - `fwin app shortcut ...` 管理的是宿主的「快捷命令入口」（登记在应用注册记录里）；
-   - `fwin cap ...` 面向的是子应用运行时声明的「能力 API」，两者绝不混写。
-2. **能力事实源在发布方 App**：
-   - `fwin cap list` 默认只询问运行中的应用（加 `--wake` 允许按需唤醒），绝不用过期缓存冒充当前能力；
-   - `fwin cap invoke` 以发布方返回的 `text` 为准，发布方未返回可展示文本时会明确报错。
+1. **宿主管理与应用间业务服务直连严格分离**：
+   - `fwin` 只负责管理 Fast Window 宿主本身与已注册应用（注册、运行态、启停、宿主快捷命令、商店、更新与配置），不承担应用间业务服务消费或业务调用转发；
+   - 应用间的业务发现与直连由宿主平台服务协调面和参与直连的受管 App 共同完成，业务请求与响应不经过 `fwin`。
+2. **宿主快捷命令独立于业务服务联动**：
+   - `fwin app shortcut ...` 管理的是宿主的「快捷命令入口」（含登记列表读写及 `--live` 实时查询宿主快捷命令声明），与跨应用业务服务协议完全独立；
+   - 运行中进程与当前注册路径不一致时，宿主会明确反馈冲突而绝不擅自关闭或强杀旧进程。
 3. **安全覆盖升级与用户数据保护**：
    - `fwin store update` 会先温和停止运行中的应用、逐文件覆盖程序文件并保留用户数据，失败自动回滚；
    - `fwin host update download` 只负责下载并通过 SHA-256 校验 MSI 安装包，不会静默强杀宿主执行安装。",

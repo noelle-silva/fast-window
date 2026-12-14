@@ -9,7 +9,7 @@ use crate::cli::{AppUpdateFields, Command, GlobalOptions, Invocation, ParseFailu
 use crate::config::MIN_PORT;
 use crate::exit_code;
 
-const LEGACY_ACTIONS: [&str; 8] = [
+const LEGACY_ACTIONS: [&str; 7] = [
     "stop",
     "kill",
     "start",
@@ -17,7 +17,6 @@ const LEGACY_ACTIONS: [&str; 8] = [
     "status",
     "folder",
     "info",
-    "capability",
 ];
 
 struct ExtractedArgs {
@@ -168,7 +167,6 @@ fn dispatch_command(head: &str, tail: &[String], json: bool) -> Result<Command, 
         "app" => parse_app(tail, json),
         "store" => parse_store(tail, json),
         "service" => parse_service(tail, json),
-        "cap" | "capability" => parse_cap_or_legacy(head, tail, json),
         "host" => parse_host(tail, json),
         action if LEGACY_ACTIONS.contains(&action) => parse_legacy_action(action, tail, json),
         other if other.starts_with('-') => Err(usage_err(format!("不认识的参数「{other}」"), json)),
@@ -217,7 +215,6 @@ fn map_host_action(action: &str) -> &'static str {
         "status" => "status",
         "folder" => "folder",
         "info" => "info",
-        "capability" => "capability",
         _ => "status",
     }
 }
@@ -810,148 +807,6 @@ fn parse_service_set(args: &[String], json: bool) -> Result<Command, ParseFailur
     })
 }
 
-fn parse_cap_or_legacy(head: &str, tail: &[String], json: bool) -> Result<Command, ParseFailure> {
-    let Some(first) = tail.first().map(String::as_str) else {
-        return Ok(Command::Help(Some("cap".to_string())));
-    };
-    match first {
-        "list" => parse_cap_list(&tail[1..], json),
-        "options" => parse_cap_options(&tail[1..], json),
-        "invoke" => parse_cap_invoke(&tail[1..], json),
-        _ if head == "capability" => parse_legacy_action("capability", tail, json),
-        other => Err(usage_err(format!("不认识的 cap 子命令「{other}」，可用：list / options / invoke"), json)),
-    }
-}
-
-fn parse_cap_list(args: &[String], json: bool) -> Result<Command, ParseFailure> {
-    let mut target: Option<String> = None;
-    let mut wake = false;
-    for arg in args {
-        match arg.as_str() {
-            "--wake" => wake = true,
-            flag if flag.starts_with('-') => {
-                return Err(usage_err(format!("cap list 不支持参数「{flag}」"), json));
-            }
-            val => {
-                if target.is_some() {
-                    return Err(usage_err("cap list 只接受一个目标应用", json));
-                }
-                target = Some(val.to_string());
-            }
-        }
-    }
-    Ok(Command::CapList {
-        target: target.ok_or_else(|| usage_err("cap list 需要目标应用", json))?,
-        wake,
-    })
-}
-
-fn parse_cap_options(args: &[String], json: bool) -> Result<Command, ParseFailure> {
-    let mut pos: Vec<String> = Vec::new();
-    let mut option_source: Option<String> = None;
-    let mut cfg_inline: Option<String> = None;
-    let mut cfg_file: Option<String> = None;
-    let mut wake = false;
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--source" => {
-                option_source = Some(next_value(args, i, "--source", json)?.to_string());
-                i += 2;
-            }
-            "--config-json" => {
-                cfg_inline = Some(next_value(args, i, "--config-json", json)?.to_string());
-                i += 2;
-            }
-            "--config-file" => {
-                cfg_file = Some(next_value(args, i, "--config-file", json)?.to_string());
-                i += 2;
-            }
-            "--wake" => {
-                wake = true;
-                i += 1;
-            }
-            flag if flag.starts_with('-') => {
-                return Err(usage_err(format!("cap options 不支持参数「{flag}」"), json));
-            }
-            val => {
-                pos.push(val.to_string());
-                i += 1;
-            }
-        }
-    }
-    if pos.len() != 2 {
-        return Err(usage_err("cap options 用法：fwin cap options <应用> <能力id> --source <选项源>", json));
-    }
-    let config = if cfg_inline.is_some() || cfg_file.is_some() {
-        Some(resolve_text_input(cfg_inline, cfg_file, "--config-json 与 --config-file 冲突", json)?)
-    } else {
-        None
-    };
-    Ok(Command::CapOptions {
-        target: pos[0].clone(),
-        capability_id: pos[1].clone(),
-        option_source: option_source.ok_or_else(|| usage_err("cap options 需要 --source", json))?,
-        config,
-        wake,
-    })
-}
-
-fn parse_cap_invoke(args: &[String], json: bool) -> Result<Command, ParseFailure> {
-    let mut pos: Vec<String> = Vec::new();
-    let mut in_inline: Option<String> = None;
-    let mut in_file: Option<String> = None;
-    let mut cfg_inline: Option<String> = None;
-    let mut cfg_file: Option<String> = None;
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--input" => {
-                in_inline = Some(next_value(args, i, "--input", json)?.to_string());
-                i += 2;
-            }
-            "--input-file" => {
-                in_file = Some(next_value(args, i, "--input-file", json)?.to_string());
-                i += 2;
-            }
-            "--config-json" => {
-                cfg_inline = Some(next_value(args, i, "--config-json", json)?.to_string());
-                i += 2;
-            }
-            "--config-file" => {
-                cfg_file = Some(next_value(args, i, "--config-file", json)?.to_string());
-                i += 2;
-            }
-            flag if flag.starts_with('-') => {
-                return Err(usage_err(format!("cap invoke 不支持参数「{flag}」"), json));
-            }
-            val => {
-                pos.push(val.to_string());
-                i += 1;
-            }
-        }
-    }
-    if pos.len() != 2 {
-        return Err(usage_err("cap invoke 用法：fwin cap invoke <应用> <能力id> [--input|--input-file]", json));
-    }
-    let input = if in_inline.is_some() || in_file.is_some() {
-        Some(resolve_text_input(in_inline, in_file, "--input 与 --input-file 冲突", json)?)
-    } else {
-        None
-    };
-    let config = if cfg_inline.is_some() || cfg_file.is_some() {
-        Some(resolve_text_input(cfg_inline, cfg_file, "--config-json 与 --config-file 冲突", json)?)
-    } else {
-        None
-    };
-    Ok(Command::CapInvoke {
-        target: pos[0].clone(),
-        capability_id: pos[1].clone(),
-        input,
-        config,
-    })
-}
-
 fn parse_host(tail: &[String], json: bool) -> Result<Command, ParseFailure> {
     let Some(sub) = tail.first().map(String::as_str) else {
         return Ok(Command::Help(Some("host".to_string())));
@@ -1199,15 +1054,6 @@ pub fn help_text(topic: Option<&str>) -> String {
             "  set <应用> [--port <端口>] [--key <值>|--key-file <路径|->] [--dry-run]",
         ]
         .join("\n"),
-        "cap" => [
-            "fwin cap — 子应用能力 API 发现、选项查询与调用",
-            "",
-            "子命令:",
-            "  list <应用> [--wake]                                      实时查询能力清单",
-            "  options <应用> <能力id> --source <源> [--config-json|--config-file] [--wake]",
-            "  invoke <应用> <能力id> [--input|--input-file] [--config-json|--config-file]",
-        ]
-        .join("\n"),
         "host" => [
             "fwin host — 宿主信息、设置、窗口控制与更新",
             "",
@@ -1240,7 +1086,6 @@ pub fn help_text(topic: Option<&str>) -> String {
             "  app                应用启停、注册、改配置、取消注册与快捷命令",
             "  store              应用商店目录、安装、更新与任务进度",
             "  service            服务类应用声明查询与端口/密钥配置",
-            "  cap                实时发现与调用子应用能力 API",
             "  host               宿主设置、窗口显隐、Toast 提示与更新检查",
             "",
             "常用快捷别名:",

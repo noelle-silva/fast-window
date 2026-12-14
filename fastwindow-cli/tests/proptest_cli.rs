@@ -163,4 +163,15 @@ proptest! {
             other => prop_assert!(false, "unexpected command: {:?}", other),
         }
     }
+
+    #[test]
+    fn retired_cap_and_capability_commands_are_always_rejected(
+        head in prop_oneof![Just("cap"), Just("capability")],
+        tail in prop::collection::vec("[^-][^\\s]{0,16}", 0..5),
+    ) {
+        let mut args = vec![head.to_string()];
+        args.extend(tail);
+        let err = cli::parse(&args).expect_err("retired cap/capability command must be rejected");
+        prop_assert_eq!(err.exit_code, fastwindow_cli::exit_code::USAGE_ERROR);
+    }
 }

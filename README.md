@@ -6,10 +6,10 @@
 
 | 文档 / 模块 | 职责 | 何时必读 |
 |---|---|---|
-| [docs/README.md](docs/README.md) | 架构与专题文档总入口（开发与验证、侧车与双模架构、能力联动体系、旧版插件与代理网关） | 理解平台整体设计、接入 v5 App 或修改能力/插件边界时 |
+| [docs/README.md](docs/README.md) | 架构与专题文档总入口（开发与验证、侧车与双模架构、服务发现与直连接入、旧版插件与代理网关） | 理解平台整体设计、接入 v5 App 或修改服务发现/插件边界时 |
 | [.dev-tools/README.md](.dev-tools/README.md) | 开发工具与通用验证原子（静态检查、密钥扫描、分支适配器） | 执行提交前自检或调整仓内验证命令时 |
 | [launch/README.md](launch/README.md) | 多实例与 CF 分支隔离启动配置（`launch.local.json`） | 配置多开端口、隔离数据目录或对接控制端口时 |
-| [fastwindow-cli/README.md](fastwindow-cli/README.md) | FastWindow CLI（`fwin`）独立命令行控制客户端 | 在正式版或 AI 代理中通过命令行管理宿主、应用、商店与能力时 |
+| [fastwindow-cli/README.md](fastwindow-cli/README.md) | FastWindow CLI（`fwin`）独立命令行控制客户端 | 在正式版或 AI 代理中通过命令行管理宿主、应用、快捷命令、商店与相关配置时 |
 
 ## 环境要求
 
@@ -133,18 +133,18 @@ pnpm run tauri -- build
 - 开发与打包验证：走 `eucli-cf` 隔离分支流水线
 - 统一发布与校验：由外部 `fw-release-protocol` 承担
 
-### 宿主快捷命令与 App 能力 API
+### 宿主快捷命令与 App 服务发现
 
 - **宿主快捷命令**：在应用注册页读取和登记。主页可搜索应用本体及其快捷入口，打开应用或触发快捷命令。
-- **App 能力 API**：由发布方 App 在运行时声明，由 Quick Bar 等消费方发现、配置和调用。Fast Window 提供发现、选项查询、按需唤醒和调用转发服务，不在主页选取或执行这些能力。
+- **App 服务发现与直连**：提供方通过程序包内的 `fw-capabilities.json` 静态声明所实现的协议与版本；宿主在全部受管启动路径统一注入平台服务连接变量，并提供按协议静态发现与按精确目标索取连接信息的接口，业务请求与响应由消费方与提供方直连完成。
 
-使用 App 能力无需在宿主额外登记。详见 [App 能力发布、消费与联动体系](docs/capability-system.md)。
+详见 [应用服务发现与直连接入说明](docs/service-discovery.md)。
 
 ## 命令行控制服务与 FastWindow CLI（`fwin`）
 
 Fast Window 正式版与开发版共用同一套本机回环 HTTP 控制面（默认关闭，可在 **设置 → 常规 → 命令行控制服务** 一键开启并即时生效；分支启动配置 `launch/launch.local.json` 显式指定 `devConsolePort` 时自动按该端口启用并锁定）。
 
-配套命令行工具为独立 Rust 工程 **FastWindow CLI**（命令 `fwin`，源码见 [fastwindow-cli/README.md](fastwindow-cli/README.md)），覆盖应用启停/注册与配置修改、商店安装更新、服务应用配置、子应用能力 API 调用与宿主设置/窗口控制，全面支持 `--json`、语义化退出码、`--*-file -` 标准输入通道、`--dry-run` 与 `fwin guide` 体系指南。
+配套命令行工具为独立 Rust 工程 **FastWindow CLI**（命令 `fwin`，源码见 [fastwindow-cli/README.md](fastwindow-cli/README.md)），专注于管理 Fast Window 宿主本身及已注册应用，覆盖应用启停/注册/配置与宿主快捷命令、商店安装更新、服务类应用配置、宿主设置/窗口/更新控制与 CLI 便携配置五大控制域，全面支持 `--json`、语义化退出码、`--*-file -` 标准输入通道、`--dry-run` 与 `fwin guide` 体系指南（不承担应用间业务服务消费）。
 
 开发构建（`FAST_WINDOW_HOST_PROFILE=dev` + debug）另在「设置 → Dev」提供独立 Dev 控制台窗口，与 `fwin` 共享同一套宿主调度事实源。
 

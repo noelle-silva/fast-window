@@ -15,7 +15,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 mod app;
 mod app_autostart;
-mod app_capabilities;
+mod app_host_shortcuts;
 mod app_installer;
 mod app_layout;
 mod app_lifecycle;
@@ -26,7 +26,6 @@ mod app_service_profile;
 mod app_shortcuts;
 mod app_store_tasks;
 mod browser_stack;
-mod capability_server;
 mod cli_control;
 mod clipboard;
 mod clipboard_snapshot;
@@ -56,6 +55,7 @@ mod plugin_uninstall;
 mod plugins;
 mod process_commands;
 mod process_runtime;
+mod service_platform;
 mod sqlite_gateway;
 mod tasks;
 mod thumbnails;
@@ -2600,8 +2600,7 @@ fn main() {
         process_commands::process_kill,
         process_commands::process_wait,
         app_lifecycle::manager::app_launch,
-        app_capabilities::app_capability_env_vars,
-        app_capabilities::app_host_shortcut_list,
+        app_host_shortcuts::app_host_shortcut_list,
         app_lifecycle::manager::app_restart,
         app_lifecycle::manager::app_open_folder,
         app_lifecycle::manager::app_force_stop,
