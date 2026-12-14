@@ -5,7 +5,7 @@ import {
 } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import type { RegisteredApp, AppStatus } from './types'
-import { launchApp, getAppStatuses } from './appLauncher'
+import { launchAppWithFeedback, getAppStatuses } from './appLauncher'
 import { appStopToastMessage, stopRegisteredApp } from './appStop'
 import AppCardView from './AppCardView'
 import { hostToast } from '../host/hostPrimitives'
@@ -87,14 +87,7 @@ export default function AppBackgroundPanel({ apps, onClose, embedded }: AppBackg
 
   const handleLaunch = async (app: RegisteredApp) => {
     setBusyId(app.id)
-    try {
-      await launchApp(app, 'show')
-    } catch (e: any) {
-      console.error('[app] launch failed:', e)
-      if (app.appKind === 'service-app') {
-        await hostToast(String(e?.message || e || '启动应用失败'))
-      }
-    }
+    await launchAppWithFeedback(app, 'show', hostToast, { fallbackMessage: '启动应用失败' })
     window.setTimeout(() => void refreshStatuses(), 500)
     setBusyId(null)
   }

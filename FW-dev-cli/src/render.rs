@@ -181,23 +181,6 @@ fn render_result(result: &Value) -> String {
             let kind = string_field(result, "appKind").unwrap_or("-");
             format!("{path}\n      版本 {version} · 类型 {kind}")
         }
-        "capability" => {
-            let items = result
-                .get("items")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default();
-            if items.is_empty() {
-                "未声明能力 API".to_string()
-            } else {
-                let titles = items
-                    .iter()
-                    .map(|item| string_field(item, "title").unwrap_or("-").to_string())
-                    .collect::<Vec<_>>()
-                    .join("、");
-                format!("{} 项能力：{titles}", items.len())
-            }
-        }
         "env" => {
             let vars = result
                 .get("vars")

@@ -6,7 +6,7 @@ import ExecutionList from './ExecutionList'
 import { useDevConsole } from './useDevConsole'
 
 const COMMAND_HINT = 'stop · kill · start · restart · status · list'
-const QUERY_HINT = 'folder · info · capability · env · clear 清屏 · help 帮助'
+const QUERY_HINT = 'folder · info · env · clear 清屏 · help 帮助'
 
 /// 本地命令的分档：清屏和帮助都只操作窗口里的流水，宿主对此一无所知。
 const CLEAR_COMMANDS = new Set(['clear', 'cls'])

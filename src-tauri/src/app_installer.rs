@@ -179,7 +179,7 @@ pub(crate) struct InstalledAppInfo {
     name: String,
     version: String,
     path: String,
-    icon: String,
+    pub(crate) icon: String,
     app_kind: String,
     commands: Vec<AppPackageCommand>,
 }
@@ -1402,6 +1402,25 @@ fn image_mime_by_ext(path: &Path) -> &'static str {
         "ico" => "image/x-icon",
         _ => "image/png",
     }
+}
+
+pub(crate) fn resolve_installed_app_icon_data_url(exe_path: &Path) -> Option<String> {
+    let cap_path =
+        crate::service_platform::declaration::resolve_declaration_path_from_exe(exe_path)?;
+    let manifest_dir = cap_path.parent()?;
+    let manifest_path = manifest_dir.join(FW_APP_MANIFEST);
+    let text = std::fs::read_to_string(&manifest_path).ok()?;
+    let value: Value = serde_json::from_str(&text).ok()?;
+    let raw_icon = value
+        .get("package")
+        .and_then(|pkg| pkg.get("icon"))
+        .and_then(Value::as_str)
+        .or_else(|| value.get("icon").and_then(Value::as_str))
+        .map(str::trim)
+        .filter(|icon| !icon.is_empty())?;
+    resolve_manifest_icon(raw_icon, manifest_dir, "应用图标")
+        .ok()
+        .filter(|url| url.starts_with("data:image/"))
 }
 
 pub(crate) fn same_path(a: &Path, b: &Path) -> bool {

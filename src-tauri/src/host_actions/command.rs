@@ -8,7 +8,7 @@ pub(crate) struct ParsedCommand {
 }
 
 const ACTION_LIST: &str =
-    "stop / kill / start / restart / status / list / folder / info / capability / env / register";
+    "stop / kill / start / restart / status / list / folder / info / env / register";
 
 /// 解析一行短命令。
 ///
@@ -37,7 +37,6 @@ pub(crate) fn parse_command(input: &str) -> Result<ParsedCommand, HostActionErro
         "list" => HostAppAction::List,
         "folder" => HostAppAction::Folder,
         "info" => HostAppAction::Info,
-        "capability" => HostAppAction::Capability,
         "env" => HostAppAction::Env,
         "register" => HostAppAction::Register,
         _ => {
@@ -134,22 +133,12 @@ mod tests {
     }
 
     #[test]
-    fn parses_capability_with_target() {
-        let parsed = parse_command("capability venera").expect("command should parse");
-        assert_eq!(parsed.action, HostAppAction::Capability);
-        assert_eq!(
-            parsed.target,
-            HostActionTarget::App("venera".to_string())
-        );
-    }
-
-    #[test]
-    fn capability_all_target_is_left_to_dispatcher() {
-        // 解析层不替 dispatcher 做判断：--all 照样解成 All，由 dispatcher 统一拒绝，
-        // 这样窗口与 HTTP 两条入口拿到的是同一句错误文案。
-        let parsed = parse_command("capability --all").expect("command should parse");
-        assert_eq!(parsed.action, HostAppAction::Capability);
-        assert_eq!(parsed.target, HostActionTarget::All);
+    fn retired_capability_action_is_rejected_as_unknown() {
+        let error = match parse_command("capability venera") {
+            Ok(_) => panic!("retired capability action must fail"),
+            Err(error) => error,
+        };
+        assert_eq!(error.code, HostActionErrorCode::UnknownAction);
     }
 
     #[test]
@@ -283,9 +272,9 @@ mod property_tests {
     use super::{parse_command, HostActionErrorCode, HostActionTarget, HostAppAction};
     use proptest::prelude::*;
 
-    const KNOWN_WORDS: [&str; 13] = [
+    const KNOWN_WORDS: [&str; 12] = [
         "stop", "kill", "force-stop", "force_stop", "start", "restart", "status", "list",
-        "folder", "info", "capability", "env", "register",
+        "folder", "info", "env", "register",
     ];
 
     proptest! {
@@ -329,7 +318,6 @@ mod property_tests {
             Just("restart"),
             Just("folder"),
             Just("info"),
-            Just("capability"),
             Just("register"),
         ]) {
             let parsed = parse_command(action);

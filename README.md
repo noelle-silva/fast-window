@@ -6,7 +6,7 @@
 
 | 文档 / 模块 | 职责 | 何时必读 |
 |---|---|---|
-| [docs/README.md](docs/README.md) | 架构与专题文档总入口（开发与验证、侧车与双模架构、能力联动体系、旧版插件与代理网关） | 理解平台整体设计、接入 v5 App 或修改能力/插件边界时 |
+| [docs/README.md](docs/README.md) | 架构与专题文档总入口（开发与验证、侧车与双模架构、服务发现与直连接入、旧版插件与代理网关） | 理解平台整体设计、接入 v5 App 或修改服务发现/插件边界时 |
 | [.dev-tools/README.md](.dev-tools/README.md) | 开发工具与通用验证原子（静态检查、密钥扫描、分支适配器） | 执行提交前自检或调整仓内验证命令时 |
 | [launch/README.md](launch/README.md) | 多实例与 CF 分支隔离启动配置（`launch.local.json`） | 配置多开端口、隔离数据目录或对接 Dev 控制台时 |
 
@@ -132,12 +132,12 @@ pnpm run tauri -- build
 - 开发与打包验证：走 `eucli-cf` 隔离分支流水线
 - 统一发布与校验：由外部 `fw-release-protocol` 承担
 
-### 宿主快捷命令与 App 能力 API
+### 宿主快捷命令与 App 服务发现
 
 - **宿主快捷命令**：在应用注册页读取和登记。主页可搜索应用本体及其快捷入口，打开应用或触发快捷命令。
-- **App 能力 API**：由发布方 App 在运行时声明，由 Quick Bar 等消费方发现、配置和调用。Fast Window 提供发现、选项查询、按需唤醒和调用转发服务，不在主页选取或执行这些能力。
+- **App 服务发现与直连**：提供方通过程序包内的 `fw-capabilities.json` 静态声明所实现的协议与版本；宿主在全部受管启动路径统一注入平台服务连接变量，并提供按协议静态发现与按精确目标索取连接信息的接口，业务请求与响应由消费方与提供方直连完成。
 
-使用 App 能力无需在宿主额外登记。详见 [App 能力发布、消费与联动体系](docs/capability-system.md)。
+详见 [应用服务发现与直连接入说明](docs/service-discovery.md)。
 
 ## Dev 控制台与 fw-dev 命令行
 
@@ -203,5 +203,5 @@ pnpm run fw-dev:release       # 真发
 
 前置条件是 `eucli-release` 可用且 target `eucli-cli` 已配置，脚本会先检查再动手。
 
-<!-- edm-dep: package.json @ 8c08ed308ff8 -->
-<!-- edm-dep: src-tauri/Cargo.toml @ 8c08ed308ff8 -->
+<!-- edm-dep: package.json @ 87d5a279b1cb -->
+<!-- edm-dep: src-tauri/Cargo.toml @ 87d5a279b1cb -->

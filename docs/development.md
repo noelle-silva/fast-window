@@ -63,8 +63,8 @@ node scripts/run-eucli-actions.mjs verify-all
 | `verify-unit` | 构建脚本单测 → 前端治理契约单测 → TS 属性测试（`fast-check`）→ 双 Rust crate 单测（含 `proptest`）→ 密钥扫描原子单测 → 测试数据生成器与端到端验证原子单测 |
 | `verify-ui-fast` | 轻量界面直连档（`atom-ui-light`）→ 固定种子 UI 状态机探索（`atom-ui-property`），两档均由 `eucli-inst` 租约隔离 |
 | `verify-fast` | 静态门禁 → TS 属性测试 → 轻量界面直连档，用于提交前的快速反馈 |
-| `verify-e2e` | 轻量界面直连档（`atom-ui-light`）→ 真实静默宿主实机档（`atom-host-silent`），两档均由 `eucli-inst` 租约隔离 |
-| `verify-all` | 静态门禁 → 全量单测 → 界面实机两档 → 测试数据端到端（`atom-inst-testdata`）→ 真实静默宿主实机档，全量闭环 |
+| `verify-e2e` | 轻量界面直连档（`atom-ui-light`）→ 真实静默宿主实机档（`atom-host-silent`）→ 服务发现与直连模拟应用验收档（`atom-service-discovery`），均由 `eucli-inst` 租约隔离 |
+| `verify-all` | 静态门禁 → 全量单测 → 界面实机两档 → 测试数据端到端（`atom-inst-testdata`）→ 真实静默宿主实机档 → 服务发现与直连验收档，全量闭环 |
 
 底层原子可单独直调：
 
@@ -76,6 +76,7 @@ node .dev-tools/general-verification-tools/verify-secret-scan/run.mjs --mode dir
 node .dev-tools/general-verification-tools/verify-ui-light/run.mjs
 node .dev-tools/general-verification-tools/verify-ui-property/run.mjs --seed 20261212 --steps 30
 node .dev-tools/general-verification-tools/verify-host-silent/run.mjs --skip-build
+node .dev-tools/general-verification-tools/verify-service-discovery/run.mjs --skip-build
 node .dev-tools/general-verification-tools/verify-testdata/run.mjs --skip-build
 node scripts/bump-host-version.mjs --check
 ```
@@ -99,5 +100,5 @@ node scripts/bump-host-version.mjs --check
 node scripts/bump-host-version.mjs --bump patch --dry-run
 ```
 
-<!-- edm-dep: package.json @ 8c08ed308ff8 -->
+<!-- edm-dep: package.json @ 87d5a279b1cb -->
 <!-- edm-dep: eucli-run.json @ df791bae1e20 -->

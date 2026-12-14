@@ -143,7 +143,6 @@ proptest! {
             Just("status"),
             Just("folder"),
             Just("info"),
-            Just("capability"),
             Just("env"),
         ],
         // 以 `-` 开头的位置参数会被 CLI 当作选项，这是命令行语法本身的口径。

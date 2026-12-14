@@ -500,6 +500,8 @@ mod platform {
 
     fn is_stripped_child_env_key(key: &str) -> bool {
         key.eq_ignore_ascii_case(crate::launch_config::WEBVIEW2_USER_DATA_FOLDER_ENV)
+            || key.eq_ignore_ascii_case(crate::service_platform::LEGACY_CAPABILITY_URL_ENV)
+            || key.eq_ignore_ascii_case(crate::service_platform::LEGACY_CAPABILITY_TOKEN_ENV)
     }
 
     fn build_environment_block(extra_envs: &[(String, String)]) -> Option<Vec<u16>> {
@@ -581,6 +583,8 @@ mod platform {
         cmd.stdout(pipe_to_stdio(command.stdout));
         cmd.stderr(pipe_to_stdio(command.stderr));
         cmd.env_remove(crate::launch_config::WEBVIEW2_USER_DATA_FOLDER_ENV);
+        cmd.env_remove(crate::service_platform::LEGACY_CAPABILITY_URL_ENV);
+        cmd.env_remove(crate::service_platform::LEGACY_CAPABILITY_TOKEN_ENV);
         for (k, v) in &command.envs {
             cmd.env(k, v);
         }
@@ -667,6 +671,61 @@ mod tests {
             std::env::set_var(env_key, value);
         } else {
             std::env::remove_var(env_key);
+        }
+    }
+
+    #[test]
+    fn strips_legacy_capability_env_and_delivers_host_service_env() {
+        let _guard = crate::launch_config::webview_env_test_lock()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let legacy_url = crate::service_platform::LEGACY_CAPABILITY_URL_ENV;
+        let legacy_tok = crate::service_platform::LEGACY_CAPABILITY_TOKEN_ENV;
+        let prev_url = std::env::var_os(legacy_url);
+        let prev_tok = std::env::var_os(legacy_tok);
+        std::env::set_var(legacy_url, "http://127.0.0.1:9999");
+        std::env::set_var(legacy_tok, "stale-legacy-token");
+
+        tauri::async_runtime::block_on(async {
+            let command = ManagedAppCommand::new(r"C:\Windows\System32\cmd.exe")
+                .args(vec![
+                    "/C".to_string(),
+                    "echo %FW_HOST_CAPABILITY_URL%,%FW_HOST_CAPABILITY_TOKEN%,%FW_HOST_SERVICE_URL%,%FW_HOST_SERVICE_TOKEN%".to_string(),
+                ])
+                .stdout(ManagedAppPipe::Piped)
+                .envs(vec![
+                    (
+                        crate::service_platform::HOST_SERVICE_URL_ENV.to_string(),
+                        "http://127.0.0.1:45678".to_string(),
+                    ),
+                    (
+                        crate::service_platform::HOST_SERVICE_TOKEN_ENV.to_string(),
+                        "fw-host-service-unit-test".to_string(),
+                    ),
+                ]);
+            let mut child = ManagedAppChild::spawn(command).expect("启动测试进程失败");
+            let stdout = child.stdout().expect("stdout 管道应可用");
+            let line = BufReader::new(stdout)
+                .lines()
+                .next_line()
+                .await
+                .expect("读取 stdout 失败")
+                .expect("stdout 应有一行输出");
+            assert_eq!(
+                line.trim(),
+                "%FW_HOST_CAPABILITY_URL%,%FW_HOST_CAPABILITY_TOKEN%,http://127.0.0.1:45678,fw-host-service-unit-test",
+                "旧能力环境变量必须被剥离，新平台服务环境变量必须完整透传"
+            );
+            let _ = child.start_kill();
+        });
+
+        match prev_url {
+            Some(v) => std::env::set_var(legacy_url, v),
+            None => std::env::remove_var(legacy_url),
+        }
+        match prev_tok {
+            Some(v) => std::env::set_var(legacy_tok, v),
+            None => std::env::remove_var(legacy_tok),
         }
     }
 }

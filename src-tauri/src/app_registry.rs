@@ -344,6 +344,98 @@ pub(crate) fn load_registered_app_records(app: &AppHandle) -> Result<Vec<Value>,
         .collect())
 }
 
+/// 供平台服务发现读取的轻量已注册应用视图：
+/// 仅从持久化注册记录做内存投影，不读取任何磁盘清单或图标文件；
+/// 仅在 `include_icon == true` 时保留已持久化图标引用，名称回落与图标解析由发现层按匹配项懒加载。
+pub(crate) fn load_registered_app_metas(
+    app: &AppHandle,
+    include_icon: bool,
+) -> Result<Vec<crate::service_platform::discovery::RegisteredAppMeta>, String> {
+    Ok(load_persisted_app_records(app)?
+        .iter()
+        .filter_map(|record| registered_app_meta_from_persisted(record, include_icon))
+        .collect())
+}
+
+/// 供 `POST /services/connect` 精确查询单个已注册应用的轻量入口：
+/// 先按 `app_id` 过滤持久化记录，绝不读取无关应用元信息，也不拷贝任何图标。
+pub(crate) fn load_registered_app_meta(
+    app: &AppHandle,
+    app_id: &str,
+) -> Result<Option<crate::service_platform::discovery::RegisteredAppMeta>, String> {
+    let id = app_id.trim();
+    if !crate::is_safe_id(id) {
+        return Err("appId 不合法".to_string());
+    }
+    let records = load_persisted_app_records(app)?;
+    Ok(find_registered_app_meta_in_records(&records, id))
+}
+
+/// 仅当发现阶段命中的提供方缺少已持久化名称时，按需读取该单个应用的清单名称。
+pub(crate) fn resolve_registered_app_name_fallback(
+    meta: &crate::service_platform::discovery::RegisteredAppMeta,
+) -> Option<String> {
+    read_manifest_name_only(&meta.exe_path)
+}
+
+/// 按需读取单个匹配提供方的图片数据 URL 图标（仅用于 `includeIcon=true`）。
+/// 图标缺失或不是 `data:image/` 数据 URL（如纯文本字母标）时返回 `None`，由调用方省略字段；
+/// 不读取命令图标，不触发壳层缩略图提取。
+pub(crate) fn resolve_registered_app_icon_data_url(
+    meta: &crate::service_platform::discovery::RegisteredAppMeta,
+) -> Option<String> {
+    if let Some(icon) = meta.persisted_icon.as_deref() {
+        return icon.starts_with("data:image/").then(|| icon.to_string());
+    }
+    if !meta.exe_path.is_file() {
+        return None;
+    }
+    crate::app_installer::resolve_installed_app_icon_data_url(&meta.exe_path)
+}
+
+fn find_persisted_app_record_by_id<'a>(records: &'a [Value], id: &str) -> Option<&'a Value> {
+    records
+        .iter()
+        .find(|item| app_id_from_value(item) == Some(id))
+}
+
+fn find_registered_app_meta_in_records(
+    records: &[Value],
+    id: &str,
+) -> Option<crate::service_platform::discovery::RegisteredAppMeta> {
+    find_persisted_app_record_by_id(records, id)
+        .and_then(|record| registered_app_meta_from_persisted(record, false))
+}
+
+fn registered_app_meta_from_persisted(
+    record: &Value,
+    include_icon: bool,
+) -> Option<crate::service_platform::discovery::RegisteredAppMeta> {
+    let app_id = app_id_from_value(record)?.to_string();
+    let exe_path = std::path::PathBuf::from(record_path(record).unwrap_or_default());
+    let name = non_empty_string(record, "name");
+    let persisted_icon = if include_icon {
+        non_empty_string(record, "icon")
+    } else {
+        None
+    };
+    Some(crate::service_platform::discovery::RegisteredAppMeta {
+        app_id,
+        name,
+        exe_path,
+        persisted_icon,
+    })
+}
+
+fn read_manifest_name_only(exe_path: &std::path::Path) -> Option<String> {
+    let cap_path =
+        crate::service_platform::declaration::resolve_declaration_path_from_exe(exe_path)?;
+    let manifest_path = cap_path.parent()?.join("fw-app.json");
+    let text = std::fs::read_to_string(manifest_path).ok()?;
+    let value: Value = serde_json::from_str(&text).ok()?;
+    non_empty_string(&value, "name")
+}
+
 pub(crate) fn load_registered_app_record(
     app: &AppHandle,
     app_id: &str,
@@ -353,9 +445,8 @@ pub(crate) fn load_registered_app_record(
         return Err("appId 不合法".to_string());
     }
 
-    Ok(load_registered_app_records(app)?
-        .into_iter()
-        .find(|item| app_id_from_value(item) == Some(id)))
+    let records = load_persisted_app_records(app)?;
+    Ok(find_persisted_app_record_by_id(&records, id).map(compose_registered_app_view))
 }
 
 pub(crate) fn upsert_registered_app_record(
@@ -940,8 +1031,9 @@ pub(crate) fn persist_app_window_bounds(
 #[cfg(test)]
 mod tests {
     use super::{
-        compose_registered_app_view, extract_persisted_app_record, merge_app_view,
-        validate_app_value,
+        compose_registered_app_view, extract_persisted_app_record, find_persisted_app_record_by_id,
+        find_registered_app_meta_in_records, merge_app_view, registered_app_meta_from_persisted,
+        resolve_registered_app_icon_data_url, validate_app_value,
     };
     use serde_json::{json, Value};
 
@@ -1208,6 +1300,102 @@ mod tests {
         assert_eq!(view["name"], "Manifest Name");
         assert_eq!(view["commands"][0]["title"], "Manifest Open");
         assert_eq!(view["version"], "3.1.4");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn exact_meta_and_record_lookup_never_clone_icons_or_read_unrelated_manifests() {
+        let root = std::env::temp_dir().join(format!(
+            "fw-app-registry-exact-lookup-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let target_exe = write_installed_test_app(&root);
+
+        // 无关应用路径指向不存在的远程/无效盘符或损坏目录，精确查 target 时绝不能触碰它
+        let unrelated_dir = root.join("unrelated").join("package");
+        std::fs::create_dir_all(unrelated_dir.join("fw-app.json")).expect("创建目录型损坏清单");
+        let unrelated_exe = unrelated_dir.join("unrelated.exe");
+        std::fs::write(&unrelated_exe, b"").expect("写入无关 exe");
+
+        let records = vec![
+            json!({
+                "id": "unrelated",
+                "path": unrelated_exe.to_string_lossy(),
+                "icon": "data:image/png;base64,QUFBQUFBQUFB"
+            }),
+            json!({
+                "id": "app-1",
+                "path": target_exe.to_string_lossy(),
+                "icon": "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="
+            }),
+        ];
+
+        // 1. 精确元信息查询（供 /services/connect）：不读清单、不拷贝图标
+        let meta = find_registered_app_meta_in_records(&records, "app-1").expect("应命中 app-1");
+        assert_eq!(meta.app_id, "app-1");
+        assert_eq!(meta.name, None, "精确投影不应提前读盘补全名称");
+        assert_eq!(meta.persisted_icon, None, "精确连接查询不得拷贝图标");
+
+        // 2. 发现投影 include_icon=false 时同样不拷贝任何图标
+        let meta_no_icon =
+            registered_app_meta_from_persisted(&records[1], false).expect("投影 app-1");
+        assert_eq!(meta_no_icon.persisted_icon, None);
+        let meta_with_icon =
+            registered_app_meta_from_persisted(&records[1], true).expect("含图标投影 app-1");
+        assert_eq!(
+            meta_with_icon.persisted_icon.as_deref(),
+            Some("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=")
+        );
+
+        // 3. 精确记录查询先过滤再合成视图，不会对 unrelated 触发 compose_registered_app_view
+        let matched = find_persisted_app_record_by_id(&records, "app-1").expect("命中持久化记录");
+        let composed = compose_registered_app_view(matched);
+        assert_eq!(composed["id"], "app-1");
+        assert_eq!(composed["name"], "Manifest Name");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn resolve_icon_reads_package_icon_directly_without_validating_commands() {
+        let root = std::env::temp_dir().join(format!(
+            "fw-app-registry-icon-only-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let package_dir = root.join("icon-app").join("package");
+        std::fs::create_dir_all(package_dir.join("assets")).expect("创建 assets 目录");
+        std::fs::write(
+            package_dir.join("assets").join("icon.svg"),
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
+        )
+        .expect("写入 svg");
+        // 刻意在 commands 中写入不存在的命令图标，验证服务发现按需图标解析不会去读命令图标
+        std::fs::write(
+            package_dir.join("fw-app.json"),
+            r#"{
+                "type": "desktop-app",
+                "id": "icon-app",
+                "name": "Icon App",
+                "version": "1.0.0",
+                "package": { "windowsExecutable": "icon-app.exe", "icon": "assets/icon.svg" },
+                "commands": [{ "id": "open", "title": "Open", "icon": "assets/missing-cmd.png" }]
+            }"#,
+        )
+        .expect("写入清单");
+        let exe_path = package_dir.join("icon-app.exe");
+        std::fs::write(&exe_path, b"").expect("写入 exe");
+
+        let meta = crate::service_platform::discovery::RegisteredAppMeta {
+            app_id: "icon-app".to_string(),
+            name: Some("Icon App".to_string()),
+            exe_path,
+            persisted_icon: None,
+        };
+        let resolved = resolve_registered_app_icon_data_url(&meta).expect("应直接解析 package.icon");
+        assert!(resolved.starts_with("data:image/svg+xml;base64,"));
 
         let _ = std::fs::remove_dir_all(&root);
     }

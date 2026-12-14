@@ -13,7 +13,7 @@ use crate::render::{self, Rendered};
 /// 走 `POST /actions` 的动作词。
 ///
 /// `list` 不在其中：它读的是 `GET /apps`，返回的字段比动作响应更适合直接展示。
-const ACTIONS: [&str; 9] = [
+const ACTIONS: [&str; 8] = [
     "stop",
     "kill",
     "start",
@@ -21,7 +21,6 @@ const ACTIONS: [&str; 9] = [
     "status",
     "folder",
     "info",
-    "capability",
     "env",
 ];
 
@@ -173,7 +172,6 @@ fn host_action_name(action: &str) -> Result<String, String> {
         "status" => "status",
         "folder" => "folder",
         "info" => "info",
-        "capability" => "capability",
         "env" => "env",
         other => return Err(format!("不认识的动作「{other}」")),
     };
@@ -281,8 +279,7 @@ pub fn help_text() -> String {
         "  list               列出全部注册应用",
         "  folder <应用>      打开应用所在目录",
         "  info <应用>        查看路径、版本与类型",
-        "  capability <应用>  读取应用声明的能力",
-        "  env                查看宿主注入的变量",
+        "  env                查看宿主注入的平台服务变量",
         "  register <exe>     注册一个已安装应用",
         "",
         "端口",
@@ -401,6 +398,8 @@ mod tests {
     fn unknown_action_is_rejected() {
         let error = parse(&args(&["explode"])).unwrap_err();
         assert!(error.contains("不认识的动作"));
+        let legacy = parse(&args(&["capability", "venera"])).unwrap_err();
+        assert!(legacy.contains("不认识的动作"));
     }
 
     #[test]

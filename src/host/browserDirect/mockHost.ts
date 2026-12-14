@@ -97,7 +97,6 @@ const HANDLERS: Record<string, InvokeHandler> = {
   app_registry_load: () => value(REGISTERED_APPS),
   app_status_many: () => value({}),
   app_status: () => value({ running: false }),
-  app_capability_env_vars: () => value([]),
   app_store_task_list: () => value([]),
   app_store_task_start: () => value(null),
   app_store_task_cancel: () => value(null),
