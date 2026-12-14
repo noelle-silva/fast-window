@@ -1,6 +1,6 @@
 {
   "name": "fast-window",
-  "version": "1.9.6",
+  "version": "1.10.0",
   "private": true,
   "packageManager": "pnpm@11.22.0",
   "type": "module",
