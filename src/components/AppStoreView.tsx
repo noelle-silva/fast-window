@@ -391,6 +391,8 @@ function StoreListItem(props: {
         </Avatar>
       </ListItemAvatar>
       <ListItemText
+        primaryTypographyProps={{ component: 'div' }}
+        secondaryTypographyProps={{ component: 'div' }}
         primary={(
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, pr: 10 }}>
             <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>{name}</Typography>
