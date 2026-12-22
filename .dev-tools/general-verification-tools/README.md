@@ -31,12 +31,14 @@
 | 封装 | 串行动作 | 用途 |
 | --- | --- | --- |
 | `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-version-check` | 静态检查、密钥扫描与版本一致性（云端 CI 与本地共享） |
-| `verify-unit` | `atom-test-scripts` → `atom-test-unit` → `atom-test-property` → `atom-test-rust` → `atom-test-secret-scan` → `atom-test-localinst` → `atom-test-testdata` | 构建脚本单测、前端单测与治理契约、TS 属性测试、双 Rust crate 测试（含 `proptest`）、密钥扫描原子单测、隔离底座与自检器单测、测试数据工具单测（云端 CI 与本地共享） |
+| `verify-unit` | `atom-test-scripts` → `atom-test-unit` → `atom-test-property` → `atom-test-rust` → `atom-test-secret-scan` → `atom-test-localinst` → `atom-test-ci-route` → `atom-test-testdata` | 构建脚本单测、前端单测与治理契约、TS 属性测试、双 Rust crate 测试（含 `proptest`）、密钥扫描原子单测、隔离底座与自检器单测、CI 路由器离线单测、测试数据工具单测（云端 CI 与本地共享） |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 轻量界面直连档 + 固定种子 UI 状态机探索（仓内自隔离会话） |
 | `verify-fast` | `verify-static` → `atom-test-property` → `atom-ui-light` | 快速反馈：静态门禁、属性测试与轻量界面直连档 |
 | `verify-e2e` | `atom-ui-light` → `atom-host-silent` → `atom-service-discovery` | 宿主隔离实机与模拟应用服务发现直连验收（仓内自隔离会话） |
-| `verify-instances` | `atom-verify-isolation` → `verify-ui-fast` → `atom-inst-testdata` → `atom-host-silent` → `atom-service-discovery` | 真机实例全量验收（Windows 云端 CI 与本地共享） |
-| `verify-all` | `verify-static` → `verify-unit` → `verify-instances` | 全量闭环：静态、单测与真机实例全量验收 |
+| `verify-instances` | `ci-route`（默认路由至云端 CI） | 默认接管/触发云端 CI 真机实例全量验收 |
+| `verify-instances-local` | `atom-verify-isolation` → `verify-ui-fast` → `atom-inst-testdata` → `atom-host-silent` → `atom-service-discovery` | 本机兜底与 Windows 云端 CI 实际执行的真机实例全量验收 |
+| `verify-all` | `ci-route`（默认路由至云端 CI） | 默认接管/触发云端 CI 全量闭环 |
+| `verify-all-local` | `verify-static` → `verify-unit` → `verify-instances-local` | 本机兜底：静态、单测与真机实例全量验收 |
 
 在仓库根直接运行或通过 `eucli-run` 运行：
 
