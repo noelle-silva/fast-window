@@ -32,6 +32,7 @@ mod clipboard_snapshot;
 mod clipboard_watch;
 mod config_store;
 mod core;
+mod data_dir_lock;
 mod dev_console;
 mod dev_profile;
 mod dev_terminal;
@@ -74,7 +75,7 @@ use crate::clipboard::{
 use crate::clipboard_watch::{clipboard_watch_get, clipboard_watch_start, clipboard_watch_stop};
 pub(crate) use crate::core::{
     is_dir_writable, is_http_url, is_https_url, normalize_zip_name, now_ms, parse_sha256_hex_32,
-    portable_base_dir_from_env, rand_u32, to_hex_lower,
+    rand_u32, to_hex_lower,
 };
 use crate::plugin_files::{
     plugin_files_copy, plugin_files_delete, plugin_files_list_dir, plugin_files_mkdir,
@@ -134,7 +135,6 @@ const AUTO_START_REG_VALUE: &str = "Fast Window-dev";
 #[cfg(not(debug_assertions))]
 const AUTO_START_REG_VALUE: &str = "Fast Window";
 
-const DATA_DIR_ENV: &str = "FAST_WINDOW_DATA_DIR";
 const BROWSER_WINDOW_LABEL: &str = "browser";
 const BROWSER_BAR_WINDOW_LABEL: &str = "browser_bar";
 const WEBVIEW_SETTINGS_UPDATED_EVENT: &str = "fast-window:webview-settings-updated";
@@ -2554,6 +2554,12 @@ fn main() {
         }
     };
     launch_config::sanitize_webview_env();
+    if let Some(base_dir) = launch.portable_base_dir() {
+        if let Err(error) = data_dir_lock::acquire(&base_dir) {
+            eprintln!("[fast-window] {error}");
+            std::process::exit(1);
+        }
+    }
     if let Err(error) = launch.prepare_webview_data_dir() {
         eprintln!("[fast-window] {error}");
         std::process::exit(1);

@@ -1,27 +1,22 @@
 #!/usr/bin/env node
 /**
- * verify-ui-property：CDP 固定种子 UI 状态机探索原子。
+ * verify-ui-property：CDP 固定种子 UI 状态机探索原子（仓内自隔离会话）。
  *
- * 外层（默认）：
- *   1. 断言仓库根、前端依赖；
- *   2. `eucli-inst run --manifest launch/eucli-inst-ui.toml` 把内层探索器放进
- *      隔离租约执行（Vite 由清单托管，端口/缓存目录全部来自租约）；
- *   3. 租约回收后核验端口关闭、租约归零、源码工作区前后一致。
- *
- * 内层（--managed）：
- *   用无头 Chromium/Edge 经原生 CDP 执行 N 步确定性伪随机 UI 操作序列
- *   （mulberry32(seed)）：主页搜索、列表项点击、设置/商店/后台页切换、
- *   应用注册面板、导入对话框开合与 ESC 收口。每一步后断言：
- *     1. 根容器存在且非空白；
- *     2. 页面仍有导航锚点（搜索框 / 返回按钮 / 对话框），无白屏崩溃；
- *     3. 全程 0 console.error、0 未捕获 pageerror。
- *   探索结束把种子与完整动作序列写入租约证据 `ui-property-report.json`。
+ * 在 localinst 临时隔离会话内拉起受控 Vite 开发服务，用无头 Chromium/Edge 经原生 CDP
+ * 执行 N 步确定性伪随机 UI 操作序列（mulberry32(seed)），每一步核验根容器非空、
+ * 导航锚点完好且全程 0 console.error / 0 未捕获 pageerror；结束后核验端口关闭、
+ * 哨兵主目录全空与源码工作区零改动。
  *
  * 纯 Node ESM，零第三方依赖。
  */
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import {
+  createSession,
+  reserveLoopbackPort,
+  waitForCondition,
+} from '../../common/localinst/index.mjs'
 import {
   attachPageTarget,
   clickByAriaLabel,
@@ -37,29 +32,17 @@ import {
   waitForExpression,
   waitForPageTarget,
 } from '../lib/cdp.mjs'
-import { waitForPortClosed } from '../lib/process-probe.mjs'
 import {
   VerificationError,
-  assertGitStatusUnchanged,
-  assertLeaseReleased,
   assertNodeModules,
   assertRepoRoot,
-  captureGitStatus,
-  createRunResultFile,
   fail,
   formatDuration,
   pass,
-  readRunResult,
-  removeRunResult,
-  runEucliInst,
   writeEvidence,
-  writeRunResult,
 } from '../lib/runtime.mjs'
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url)
-const MANIFEST_PATH = 'launch/eucli-inst-ui.toml'
-const RESULT_ENV = 'FAST_WINDOW_VERIFY_RESULT_FILE'
-const MANAGED_FLAG = '--managed'
 const SEARCH_LABEL = '搜索应用或插件'
 const DEFAULT_SEED = 20261212
 const DEFAULT_STEPS = 30
@@ -96,24 +79,9 @@ const USAGE = `用法：node run.mjs [选项]
   -h, --help      显示本帮助
 
 说明：
-  在 eucli-inst 隔离租约内用无头浏览器执行固定种子的 UI 状态机探索，
+  在仓内自隔离会话内用无头浏览器执行固定种子的 UI 状态机探索，
   每步核验根容器非空、无白屏，全程 0 console.error / 0 pageerror。
-  证据写入租约证据目录的 ui-property-report.json。`
-
-function requireEnv(name) {
-  const value = String(process.env[name] || '').trim()
-  if (!value) throw new VerificationError(`缺少租约环境变量 ${name}`)
-  return value
-}
-
-function readPort(name) {
-  const raw = requireEnv(name)
-  const port = Number(raw)
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new VerificationError(`${name} 不是合法端口：${raw}`)
-  }
-  return port
-}
+  证据写入会话证据目录的 ui-property-report.json。`
 
 function parseIntegerOption(raw, { name, min, max }) {
   if (!/^\d+$/.test(raw)) throw new VerificationError(`${name} 需要非负整数：${raw}`)
@@ -125,13 +93,9 @@ function parseIntegerOption(raw, { name, min, max }) {
 }
 
 function parseArgs(argv) {
-  const options = { seed: DEFAULT_SEED, steps: DEFAULT_STEPS, help: false, managed: false }
+  const options = { seed: DEFAULT_SEED, steps: DEFAULT_STEPS, help: false }
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index]
-    if (token === MANAGED_FLAG) {
-      options.managed = true
-      continue
-    }
     if (token === '-h' || token === '--help') {
       options.help = true
       continue
@@ -501,56 +465,51 @@ function chooseAction(state, random) {
   )
 }
 
-async function fetchMetadata(baseUrl) {
-  const payload = await fetchJson(new URL('/__fast_window_dev_endpoint', baseUrl).toString(), {
-    timeoutMs: 5_000,
-  })
-  if (payload?.mode !== 'browser-direct') {
-    throw new VerificationError(`元数据端点未报告 browser-direct：${JSON.stringify(payload)}`)
-  }
-  return payload
+async function fetchMetadata(baseUrl, harness) {
+  return waitForCondition(
+    'Vite browser-direct 元数据端点',
+    async () => {
+      if (harness.exited()) {
+        throw new VerificationError(`dev-web-harness 提前退出：\n${harness.stderr() || harness.stdout()}`)
+      }
+      try {
+        const payload = await fetchJson(new URL('/__fast_window_dev_endpoint', baseUrl).toString(), {
+          timeoutMs: 3_000,
+        })
+        if (payload?.mode !== 'browser-direct') {
+          throw new VerificationError(`元数据端点未报告 browser-direct：${JSON.stringify(payload)}`)
+        }
+        return payload
+      } catch (error) {
+        if (error instanceof VerificationError) throw error
+        return null
+      }
+    },
+    { timeoutMs: 60_000, intervalMs: 200 },
+  )
 }
 
-async function verifyInsideLease(startedAt, options) {
-  const port = readPort('EUCLI_INST_PORT_WEB')
-  const leaseId = requireEnv('EUCLI_INST_LEASE_ID')
-  const tempDir = requireEnv('EUCLI_INST_TEMP_DIR')
-  const evidenceDir = String(process.env.EUCLI_INST_EVIDENCE_DIR || '').trim()
-  const resultFile = String(process.env[RESULT_ENV] || '').trim()
-  const baseUrl = `http://127.0.0.1:${port}/`
-  const random = mulberry32(options.seed)
-
-  if (resultFile) {
-    writeRunResult(resultFile, {
-      phase: 'started',
-      leaseId,
-      port,
-      seed: options.seed,
-      steps: options.steps,
-      startedAt: new Date().toISOString(),
-    })
-  }
-
+async function runVerification(startedAt, options) {
+  const root = assertRepoRoot(path.dirname(SCRIPT_PATH))
+  assertNodeModules(root)
   const executablePath = resolveBrowserExecutable()
   if (!executablePath) {
     throw new VerificationError('未找到 Chromium/Edge；可用 FAST_WINDOW_CDP_BROWSER 指定')
   }
-  const metadata = await fetchMetadata(baseUrl)
-  pass('dev server metadata', `mode=${metadata.mode} port=${port} seed=${options.seed} steps=${options.steps}`)
 
-  const browser = await launchHeadlessBrowser({
-    executablePath,
-    profileDir: path.join(tempDir, 'browser-profile'),
-  })
+  const session = createSession('fast-window-ui-property', { repoRoot: root })
+  const random = mulberry32(options.seed)
+  let browser = null
   let connection = null
   let diagnostics = null
+  let keepOnFailure = false
   const report = {
     seed: options.seed,
     stepsRequested: options.steps,
     stepsExecuted: 0,
     seedAlgorithm: 'mulberry32',
-    leaseId,
-    port,
+    sessionId: session.id,
+    port: null,
     browser: executablePath,
     startedAt: new Date().toISOString(),
     actions: [],
@@ -559,6 +518,34 @@ async function verifyInsideLease(startedAt, options) {
     pageErrors: [],
   }
   try {
+    console.log(`[verify-ui-property] 仓库根：${root}（seed=${options.seed} steps=${options.steps}）`)
+    const port = session.trackPort(await reserveLoopbackPort())
+    const baseUrl = `http://127.0.0.1:${port}/`
+    report.port = port
+
+    const harness = session.spawn(
+      'dev-web-harness',
+      process.execPath,
+      [
+        path.join(root, 'scripts', 'dev-web-harness.mjs'),
+        '--port',
+        String(port),
+        '--vite-cache-dir',
+        path.join(session.tempDir, 'vite-cache'),
+      ],
+      {
+        cwd: root,
+        env: session.isolatedEnv({ FAST_WINDOW_BROWSER_DIRECT: '1' }),
+      },
+    )
+
+    const metadata = await fetchMetadata(baseUrl, harness)
+    pass('dev server metadata', `mode=${metadata.mode} port=${port} seed=${options.seed} steps=${options.steps}`)
+
+    browser = await launchHeadlessBrowser({
+      executablePath,
+      profileDir: path.join(session.tempDir, 'browser-profile'),
+    })
     const targets = await waitForPageTarget(browser.port, { timeoutMs: 20_000 })
     connection = await attachPageTarget(targets[0])
     diagnostics = collectDiagnostics(connection)
@@ -623,29 +610,33 @@ async function verifyInsideLease(startedAt, options) {
       `console.error=0 pageerror=0 warning=${report.consoleWarnings.length}`,
     )
 
+    diagnostics.dispose()
+    diagnostics = null
+    connection.close()
+    connection = null
+    await browser.close()
+    browser = null
+
+    await session.stopAll()
+    await session.assertTrackedPortsClosed()
+    pass('port closed', `port=${report.port}`)
+
+    session.assertSentinelClean('verify-ui-property')
+    pass('sentinel home clean', 'HOME/XDG/USERPROFILE/APPDATA/LOCALAPPDATA empty')
+
+    session.assertWorkspaceClean('verify-ui-property')
+    pass('source tree untouched', 'git status identical')
+
     report.finishedAt = new Date().toISOString()
     report.durationMs = Date.now() - startedAt
-    const evidencePath = writeEvidence(evidenceDir, 'ui-property-report.json', report)
+    const evidencePath = writeEvidence(session.evidenceDir, 'ui-property-report.json', report)
     if (evidencePath) pass('evidence written', evidencePath)
 
-    if (resultFile) {
-      writeRunResult(resultFile, {
-        phase: 'finished',
-        ok: true,
-        leaseId,
-        port,
-        seed: options.seed,
-        steps: options.steps,
-        actions: report.actions.length,
-        durationMs: report.durationMs,
-        consoleErrors: 0,
-        pageErrors: 0,
-      })
-    }
     console.log(
-      `ALL PASS | verify-ui-property | seed=${options.seed} steps=${options.steps} 内层耗时 ${formatDuration(startedAt)}`,
+      `ALL PASS | verify-ui-property | 总耗时 ${formatDuration(startedAt)} | seed=${options.seed} steps=${options.steps}`,
     )
   } catch (error) {
+    keepOnFailure = true
     report.finishedAt = new Date().toISOString()
     report.error = String(error?.message || error)
     if (diagnostics) {
@@ -653,103 +644,13 @@ async function verifyInsideLease(startedAt, options) {
       report.consoleWarnings = diagnostics.consoleWarnings.slice()
       report.pageErrors = diagnostics.pageErrors.slice()
     }
-    writeEvidence(evidenceDir, 'ui-property-report.json', report)
-    if (resultFile) {
-      writeRunResult(resultFile, {
-        phase: 'finished',
-        ok: false,
-        leaseId,
-        port,
-        seed: options.seed,
-        steps: options.steps,
-        error: report.error,
-        durationMs: Date.now() - startedAt,
-      })
-    }
+    writeEvidence(session.evidenceDir, 'ui-property-report.json', report)
     throw error
   } finally {
     diagnostics?.dispose()
     connection?.close()
-    await browser.close()
-  }
-}
-
-async function runOuter(options) {
-  const startedAt = Date.now()
-  const root = assertRepoRoot(path.dirname(SCRIPT_PATH))
-  assertNodeModules(root)
-  const before = captureGitStatus(root)
-  const resultFile = createRunResultFile('fast-window-ui-property')
-  try {
-    console.log(`[verify-ui-property] 仓库根：${root}`)
-    console.log(
-      `[verify-ui-property] 启动 eucli-inst 租约：${MANIFEST_PATH}（seed=${options.seed} steps=${options.steps}）`,
-    )
-    const result = runEucliInst(
-      [
-        'run',
-        '--repo',
-        root,
-        '--manifest',
-        MANIFEST_PATH,
-        '--ttl',
-        '300',
-        '--',
-        process.execPath,
-        SCRIPT_PATH,
-        MANAGED_FLAG,
-        '--seed',
-        String(options.seed),
-        '--steps',
-        String(options.steps),
-      ],
-      {
-        cwd: root,
-        env: { ...process.env, [RESULT_ENV]: resultFile },
-        timeoutMs: 600_000,
-      },
-    )
-    const inner = readOrNull(resultFile)
-    if (result.status !== 0) {
-      throw new VerificationError(
-        `eucli-inst run 失败（退出码 ${result.status ?? 'null'}）${inner?.error ? `：${inner.error}` : ''}`,
-      )
-    }
-    if (!inner || inner.ok !== true) {
-      throw new VerificationError('内层探索未留下成功结果')
-    }
-    if (inner.seed !== options.seed || inner.steps !== options.steps) {
-      throw new VerificationError(
-        `内层种子/步数与请求不一致：seed=${inner.seed} steps=${inner.steps}`,
-      )
-    }
-    pass('eucli-inst run exit', `0 | seed=${inner.seed} steps=${inner.steps} actions=${inner.actions}`)
-
-    if (!(await waitForPortClosed(inner.port, { timeoutMs: 15_000 }))) {
-      throw new VerificationError(`租约回收后 Vite 端口仍在监听：${inner.port}`)
-    }
-    pass('lease port closed', `port=${inner.port}`)
-
-    const ledger = assertLeaseReleased(inner.leaseId)
-    pass('lease released', `leaseId=${inner.leaseId} otherActiveLeases=${ledger.remaining}`)
-
-    const after = captureGitStatus(root)
-    assertGitStatusUnchanged(before, after, 'UI 属性探索运行')
-    pass('source tree untouched', 'git status identical')
-
-    console.log(
-      `ALL PASS | verify-ui-property | 总耗时 ${formatDuration(startedAt)} | seed=${options.seed} steps=${options.steps}`,
-    )
-  } finally {
-    removeRunResult(resultFile)
-  }
-}
-
-function readOrNull(filePath) {
-  try {
-    return readRunResult(filePath)
-  } catch {
-    return null
+    if (browser) await browser.close()
+    await session.close({ keepDir: keepOnFailure, verifyPorts: false })
   }
 }
 
@@ -767,14 +668,10 @@ async function main() {
     console.log(USAGE)
     return
   }
-  if (options.managed) {
-    await verifyInsideLease(Date.now(), options)
-    return
-  }
-  await runOuter(options)
+  await runVerification(Date.now(), options)
 }
 
-main().catch(error => {
+main().catch((error) => {
   fail('verify-ui-property', error)
   process.exitCode = 1
 })

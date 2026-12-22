@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub(crate) fn is_http_url(url: &str) -> bool {
@@ -78,17 +78,6 @@ pub(crate) fn rand_u32(seed: u64) -> u32 {
     x ^= x << 13;
     x ^= x >> 17;
     x ^ (x << 5)
-}
-
-pub(crate) fn portable_base_dir_from_env() -> Option<PathBuf> {
-    let Ok(raw) = std::env::var(super::DATA_DIR_ENV) else {
-        return None;
-    };
-    let raw = raw.trim();
-    if raw.is_empty() {
-        return None;
-    }
-    Some(PathBuf::from(raw))
 }
 
 pub(crate) fn is_dir_writable(dir: &Path) -> bool {

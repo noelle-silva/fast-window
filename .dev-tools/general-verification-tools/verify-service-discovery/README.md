@@ -18,10 +18,10 @@ node .dev-tools/general-verification-tools/verify-service-discovery/run.mjs --sk
 
 ## 读写范围与产物落点
 
-- 只在 `eucli-inst` 租约临时目录内编译临时模拟应用启动器并创建模拟应用包，不改动源码工作区。
-- 验收报告写入租约证据目录 `service-discovery-report.json`，租约结束自动回收进程与临时目录。
+- 只在仓内 `localinst` 自隔离临时目录内编译临时模拟应用启动器并创建模拟应用包，不改动源码工作区。
+- 验收报告写入隔离会话证据目录 `service-discovery-report.json`，会话结束自动回收进程与临时目录。
 
 ## 构建与自测
 
-- 纯 Node ESM，零第三方依赖；依赖本机 `eucli-inst`、`rustc` 与 `cargo`。
+- 纯 Node ESM，零第三方依赖；依赖本机 `rustc` 与 `cargo`。
 - 直接运行上述命令，输出 `ALL PASS | verify-service-discovery` 且退出码为 `0` 即通过。

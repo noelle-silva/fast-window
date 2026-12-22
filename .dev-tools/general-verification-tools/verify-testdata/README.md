@@ -2,7 +2,7 @@
 
 # verify-testdata：测试数据生成器契约 + 真实宿主装载 + 故障负向验证
 
-在 `eucli-inst` 隔离租约内，把 [eucli-testdata](../../eucli-testdata/README.md) 生成的测试数据装进真实静默 `fast-window.exe`，并用真实 `fwin.exe` 验证注册链路与故障拒收。
+在仓内 `localinst` 自隔离会话内，把 [eucli-testdata](../../eucli-testdata/README.md) 生成的测试数据装进真实静默 `fast-window.exe`，并用真实 `fwin.exe` 验证注册链路与故障拒收。
 
 ## 入口
 
@@ -17,7 +17,6 @@ node .dev-tools/general-verification-tools/verify-testdata/run.mjs --skip-build
 
 - Node.js 22+（CDP 驱动使用 Node 内置 WebSocket，不引入第三方包）；
 - 已执行 `pnpm install`；
-- 宿主机 `eucli-inst-server` 已运行且 `eucli-inst ping` 可达；
 - Windows + MSVC 工具链；首次运行会自动编译 `fast-window.exe` 与 `fwin.exe`，`--skip-build` 复用现有产物。
 
 ## 验证内容
@@ -46,8 +45,8 @@ node .dev-tools/general-verification-tools/verify-testdata/run.mjs --skip-build
 
 ## 隔离机制
 
-- 复用 `launch/eucli-inst-host.toml`：宿主二进制复制到 `{{dir.temp}}/host-app/` 后启动，`dataDir`、WebView2 与注册表全部落在 `{{dir.data}}`；
-- 生成器只接受租约目录作为输出，路径防线会拒绝任何源码树或系统目录；
+- 由 `.dev-tools/common/localinst/` 管理临时会话与哨兵主目录，通过 `scripts/launch-host-silent.mjs` 把宿主二进制复制到临时 `host-app/` 并以 CLI 参数启动，`dataDir`、`webview2/` 与注册表全部落在会话隔离数据目录；
+- 生成器只接受隔离会话目录作为输出，路径防线会拒绝任何源码树或系统目录；
 - 追加发生在宿主运行期间，但只写生成器负责的宿主配置键、登记表与 `apps/` 包目录，已存在内容一律保留。
 
 ## 输出

@@ -2,7 +2,7 @@
 
 # verify-host-silent：真实静默桌面宿主实机档
 
-在 `eucli-inst` 隔离租约内启动真实 `fast-window.exe`（debug + 内嵌 `dist`）与真实 `fwin.exe`，验证宿主静默运行、WebView2 实机挂载、数据落点隔离，以及 `fwin` 的注册正/负向闭环。
+在仓内 `localinst` 自隔离会话内启动真实 `fast-window.exe`（debug + 内嵌 `dist`）与真实 `fwin.exe`，验证宿主静默运行、WebView2 实机挂载、数据落点隔离，以及 `fwin` 的注册正/负向闭环。
 
 ## 入口
 
@@ -17,7 +17,6 @@ node .dev-tools/general-verification-tools/verify-host-silent/run.mjs --skip-bui
 
 - Node.js 22+（CDP 驱动使用 Node 内置 WebSocket，不引入第三方包）；
 - 已执行 `pnpm install`；
-- 宿主机 `eucli-inst-server` 已运行且 `eucli-inst ping` 可达；
 - Windows + MSVC 工具链（宿主编译需要）；
 - 首次运行会自动编译，耗时取决于 Cargo 缓存；`--skip-build` 复用现有产物。
 
@@ -42,10 +41,10 @@ node .dev-tools/general-verification-tools/verify-host-silent/run.mjs --skip-bui
 
 ## 隔离机制
 
-- 清单 `launch/eucli-inst-host.toml` 申请 `cdp` 与 `dev_console` 两个端口；
-- `scripts/launch-host-silent.mjs` 把二进制复制到 `{{dir.temp}}/host-app/`，写 `launch.local.json`（`instance` / `dataDir` / `devConsolePort`），再以 `FAST_WINDOW_HOST_PROFILE=dev` + `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<cdp>` 静默启动；
+- 由 `.dev-tools/common/localinst/` 分配动态回环端口（`cdp` 与 `dev_console`）、独立临时/数据目录与哨兵主目录，无需外部租约守护进程；
+- `scripts/launch-host-silent.mjs` 把二进制复制到会话 `temp/host-app/`，通过 `--instance` / `--data-dir` / `--dev-console-port` / `--cdp-port` 以 `FAST_WINDOW_HOST_PROFILE=dev` 静默启动宿主，并注入毒化 `WEBVIEW2_USER_DATA_FOLDER` 验证宿主按窗口隔离；
 - 隔离实例不会注册全局热键、不改开机自启、不弹窗，只保留带实例标识的托盘；
-- 宿主编译产物路径通过 `--var host_binary=<绝对路径>` 注入清单，运行命令从外层继承 `FAST_WINDOW_VERIFY_FW_DEV_BIN`。
+- 结束后校验监听端口关闭、进程树退净、哨兵主目录全空与源码工作区零改动。
 
 ## 输出与证据
 

@@ -2,7 +2,7 @@
 /**
  * verify-service-discovery：FastWindow 服务发现与直连协议实机模拟应用验收原子（A01-A08）。
  *
- * 在 eucli-inst 隔离租约内拉起真实 fast-window.exe 与 fwin.exe，
+ * 在仓内自隔离会话内拉起真实 fast-window.exe 与 fwin.exe，
  * 并通过模拟消费方 / 模拟提供方应用完整验收：
  *   - A01 多应用静态发现、零运行时探测、按需图标；
  *   - A02 损坏文件 / 错误单项 / 同三元组重复项隔离与合法兄弟项可用；
@@ -23,6 +23,10 @@ import path from 'node:path'
 import process from 'node:process'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import {
+  createSession,
+  reserveLoopbackPorts,
+} from '../../common/localinst/index.mjs'
 import { ensureHostBinaries } from '../lib/host-binary.mjs'
 import {
   attachPageTarget,
@@ -33,29 +37,16 @@ import {
 } from '../lib/cdp.mjs'
 import {
   VerificationError,
-  assertGitStatusUnchanged,
-  assertLeaseReleased,
   assertNodeModules,
   assertRepoRoot,
-  captureGitStatus,
-  createRunResultFile,
   fail,
   formatDuration,
   pass,
-  readRunResult,
-  removeRunResult,
-  runEucliInst,
   writeEvidence,
-  writeRunResult,
 } from '../lib/runtime.mjs'
 import { processesMentioning, waitForPortClosed } from '../lib/process-probe.mjs'
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url)
-const MANIFEST_PATH = 'launch/eucli-inst-host.toml'
-const RESULT_ENV = 'FAST_WINDOW_VERIFY_SD_RESULT_FILE'
-const FW_DEV_BIN_ENV = 'FAST_WINDOW_VERIFY_SD_FW_DEV_BIN'
-const HOST_BIN_ENV = 'FAST_WINDOW_VERIFY_SD_HOST_BIN'
-const MANAGED_FLAG = '--managed'
 const SKIP_BUILD_FLAG = '--skip-build'
 
 const RUNNER_RUST_SOURCE = `
@@ -658,28 +649,16 @@ async function waitForCapturedToast(connection, description, { timeoutMs = 4_000
   }, { timeoutMs, intervalMs: 50, description })
 }
 
-async function verifyInsideLease(startedAt) {
-  const leaseId = requireEnv('EUCLI_INST_LEASE_ID')
-  const cdpPortA = readPort('EUCLI_INST_PORT_CDP')
-  const devConsolePortA = readPort('EUCLI_INST_PORT_DEV_CONSOLE')
-  const dataDirA = path.resolve(requireEnv('EUCLI_INST_DATA_DIR'))
-  const tempDir = path.resolve(requireEnv('EUCLI_INST_TEMP_DIR'))
-  const fwDevBinary = requireEnv(FW_DEV_BIN_ENV)
-  const hostBinarySource = requireEnv(HOST_BIN_ENV)
-  const evidenceDir = String(process.env.EUCLI_INST_EVIDENCE_DIR || '').trim()
-  const resultFile = String(process.env[RESULT_ENV] || '').trim()
-
-  if (resultFile) {
-    writeRunResult(resultFile, {
-      phase: 'started',
-      leaseId,
-      devConsolePort: devConsolePortA,
-      dataDir: dataDirA,
-      tempDir,
-      startedAt: new Date().toISOString(),
-    })
-  }
-
+async function verifyInSession(startedAt, {
+  leaseId,
+  cdpPortA,
+  devConsolePortA,
+  dataDirA,
+  tempDir,
+  fwDevBinary,
+  hostBinarySource,
+  evidenceDir,
+}) {
   // 把当前 node 路径传给模拟应用启动器（经宿主继承）
   process.env.FW_SIM_NODE_BIN = process.execPath
   const runnerExe = compileRunnerExe(tempDir)
@@ -1554,20 +1533,26 @@ async function verifyInsideLease(startedAt) {
   const devConsolePortB = await reserveLoopbackPort()
   const hostBExe = path.join(hostBDir, 'fast-window.exe')
   fs.copyFileSync(hostBinarySource, hostBExe)
-  fs.writeFileSync(path.join(hostBDir, 'launch.local.json'), JSON.stringify({
-    instance: `${leaseId}-host-b`,
-    dataDir: hostBDataDir,
-    devConsolePort: devConsolePortB,
-  }, null, 2))
 
   let hostBStdout = ''
   let hostBStderr = ''
-  const hostBProc = spawn(hostBExe, [], {
-    cwd: hostBDir,
-    env: { ...process.env, FAST_WINDOW_HOST_PROFILE: 'dev' },
-    stdio: ['ignore', 'pipe', 'pipe'],
-    windowsHide: true,
-  })
+  const hostBProc = spawn(
+    hostBExe,
+    [
+      '--instance',
+      `${leaseId}-host-b`,
+      '--data-dir',
+      hostBDataDir,
+      '--dev-console-port',
+      String(devConsolePortB),
+    ],
+    {
+      cwd: hostBDir,
+      env: { ...process.env, FAST_WINDOW_HOST_PROFILE: 'dev', FW_SIM_NODE_BIN: process.execPath },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    },
+  )
   hostBProc.stdout.on('data', chunk => { hostBStdout += chunk.toString('utf8') })
   hostBProc.stderr.on('data', chunk => { hostBStderr += chunk.toString('utf8') })
 
@@ -1660,7 +1645,7 @@ async function verifyInsideLease(startedAt) {
   await postHostAction(devConsolePortA, 'forceStop', '--all')
 
   const report = {
-    leaseId,
+    sessionId: leaseId,
     ok: true,
     durationMs: Date.now() - startedAt,
     verified: ['A01', 'A02', 'A03', 'A04', 'A05', 'A06', 'A07', 'A08', 'legacy-retirement', 'http-framing-keepalive', 'process-path-consistency'],
@@ -1668,86 +1653,97 @@ async function verifyInsideLease(startedAt) {
   }
   const evidencePath = writeEvidence(evidenceDir, 'service-discovery-report.json', report)
   if (evidencePath) pass('evidence written', evidencePath)
-  if (resultFile) {
-    writeRunResult(resultFile, {
-      phase: 'finished',
-      ok: true,
-      leaseId,
-      devConsolePort: devConsolePortA,
-      dataDir: dataDirA,
-      tempDir,
-      durationMs: report.durationMs,
-    })
-  }
-  console.log(`ALL PASS | verify-service-discovery | 内层耗时 ${formatDuration(startedAt)}`)
 }
 
-async function runOuter() {
+async function runVerification() {
   const startedAt = Date.now()
   const root = assertRepoRoot(path.dirname(SCRIPT_PATH))
   assertNodeModules(root)
   const skipBuild = process.argv.includes(SKIP_BUILD_FLAG)
   const binaries = ensureHostBinaries(root, { skipBuild })
-  const before = captureGitStatus(root)
-  const resultFile = createRunResultFile('fast-window-service-discovery')
+  const session = createSession('fast-window-service-discovery', { repoRoot: root })
+  const [cdpPortA, devConsolePortA] = await reserveLoopbackPorts(2)
+  session.trackPort(cdpPortA)
+  session.trackPort(devConsolePortA)
+  let keepOnFailure = false
 
   try {
-    const result = runEucliInst(
+    const launcher = session.spawn(
+      'launch-host-silent',
+      process.execPath,
       [
-        'run', '--repo', root, '--manifest', MANIFEST_PATH,
-        '--ttl', '600',
-        '--var', `host_binary=${binaries.fastWindowExe}`,
-        '--', process.execPath, SCRIPT_PATH, MANAGED_FLAG,
+        path.join(root, 'scripts', 'launch-host-silent.mjs'),
+        '--host-binary',
+        binaries.fastWindowExe,
+        '--instance',
+        `sd-${process.pid}-${Date.now().toString(36)}`,
+        '--data-dir',
+        session.dataDir,
+        '--temp-dir',
+        session.tempDir,
+        '--cdp-port',
+        String(cdpPortA),
+        '--dev-console-port',
+        String(devConsolePortA),
       ],
       {
         cwd: root,
-        env: {
-          ...process.env,
-          [RESULT_ENV]: resultFile,
-          [FW_DEV_BIN_ENV]: binaries.fwDevExe,
-          [HOST_BIN_ENV]: binaries.fastWindowExe,
-        },
-        timeoutMs: 900_000,
+        env: session.isolatedEnv({ FW_SIM_NODE_BIN: process.execPath }, { preserveUserProfile: true }),
       },
     )
-    const inner = fs.existsSync(resultFile) ? readRunResult(resultFile) : null
-    if (result.status !== 0 || !inner || inner.ok !== true) {
-      throw new VerificationError(
-        `verify-service-discovery 内层失败（exit=${result.status ?? 'null'}）${inner?.error ? `：${inner.error}` : ''}`,
-      )
-    }
-    pass('eucli-inst run exit', '0')
 
-    if (!(await waitForPortClosed(inner.devConsolePort, { timeoutMs: 15_000 }))) {
-      throw new VerificationError(`租约回收后 Dev 控制台端口仍在监听：${inner.devConsolePort}`)
-    }
-    const ledger = assertLeaseReleased(inner.leaseId)
-    pass('lease released', `leaseId=${inner.leaseId} otherActiveLeases=${ledger.remaining}`)
+    await waitFor(async () => {
+      if (launcher.exited()) {
+        throw new VerificationError(`宿主启动器提前退出：\n${launcher.stderr() || launcher.stdout()}`)
+      }
+      try {
+        const res = await fetch(`http://127.0.0.1:${devConsolePortA}/health`, { cache: 'no-store' })
+        return res.ok
+      } catch {
+        return false
+      }
+    }, { timeoutMs: 30_000, intervalMs: 200, description: 'Host A Dev 控制台就绪' })
 
-    const leftovers = processesMentioning(inner.tempDir)
-    if (leftovers.length > 0) {
-      throw new VerificationError(`租约目录仍有残留进程：${JSON.stringify(leftovers)}`)
+    await verifyInSession(startedAt, {
+      leaseId: session.id,
+      cdpPortA,
+      devConsolePortA,
+      dataDirA: session.dataDir,
+      tempDir: session.tempDir,
+      fwDevBinary: binaries.fwDevExe,
+      hostBinarySource: binaries.fastWindowExe,
+      evidenceDir: session.evidenceDir,
+    })
+
+    await session.stopAll()
+    for (const [label, port] of [['cdp', cdpPortA], ['dev console', devConsolePortA]]) {
+      if (!(await waitForPortClosed(port, { timeoutMs: 15_000 }))) {
+        throw new VerificationError(`停机后 ${label} 端口仍在监听：${port}`)
+      }
+      pass('port closed', `${label}=${port}`)
     }
-    const after = captureGitStatus(root)
-    assertGitStatusUnchanged(before, after, '服务发现与直连实机验收')
+
+    await waitFor(
+      () => processesMentioning(session.tempDir).length === 0,
+      { timeoutMs: 15_000, intervalMs: 250, description: '隔离目录残留进程清零' },
+    )
+    pass('process tree reclaimed', 'no process references session temp')
+
+    session.assertSentinelClean('verify-service-discovery')
+    pass('sentinel home clean', 'HOME/XDG/APPDATA/LOCALAPPDATA empty')
+
+    session.assertWorkspaceClean('verify-service-discovery')
     pass('source tree untouched', 'git status identical')
     console.log(`ALL PASS | verify-service-discovery | 总耗时 ${formatDuration(startedAt)}`)
+  } catch (error) {
+    keepOnFailure = true
+    throw error
   } finally {
-    removeRunResult(resultFile)
+    await session.close({ keepDir: keepOnFailure, verifyPorts: false })
   }
 }
 
-async function main() {
-  const managed = process.argv.includes(MANAGED_FLAG)
-  const startedAt = Date.now()
-  if (managed) {
-    await verifyInsideLease(startedAt)
-    return
-  }
-  await runOuter()
-}
-
-main().catch(error => {
+runVerification().catch((error) => {
   fail('verify-service-discovery', error)
   process.exitCode = 1
 })

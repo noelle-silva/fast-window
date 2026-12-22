@@ -196,6 +196,10 @@ fn create_main_window(app: &tauri::AppHandle) -> Result<tauri::WebviewWindow, St
     if let Some(data_directory) = crate::launch_config::prepared_webview_data_dir() {
         builder = builder.data_directory(data_directory.to_path_buf());
     }
+    #[cfg(windows)]
+    if let Some(cdp_port) = crate::launch_config::current().cdp_port() {
+        builder = builder.additional_browser_args(&format!("--remote-debugging-port={cdp_port}"));
+    }
     builder.build().map_err(|e| format!("创建主窗口失败: {e}"))
 }
 
@@ -222,6 +226,9 @@ pub(crate) fn builder_tail(builder: tauri::Builder<tauri::Wry>) -> tauri::Builde
             )
             .map_err(std::io::Error::other)?;
 
+            crate::data_dir_lock::acquire(&app_local_base_dir(app.handle()))
+                .map_err(std::io::Error::other)?;
+
             // 宿主数据迁移必须早于任何宿主配置读取，避免启动阶段用旧位置/默认值初始化状态。
             let _ = migrations::migrate_host_files_into_app_dir(app.handle());
 
@@ -230,8 +237,9 @@ pub(crate) fn builder_tail(builder: tauri::Builder<tauri::Wry>) -> tauri::Builde
             create_main_window(app.handle()).map_err(std::io::Error::other)?;
 
             // 命令行控制服务（FastWindow CLI / fwin）：正式版与开发版共用同一套入口。
-            // 必须排在数据迁移之后：配置取自 __app/app.json，启动配置 launch.local.json 显式指定端口时自动开启。
-            crate::cli_control::initialize_on_startup(app.handle(), &lifecycle);
+            // 必须排在数据迁移之后：配置取自 __app/app.json，显式指定端口时自动开启，端口被占用则立即报错退出。
+            crate::cli_control::initialize_on_startup(app.handle(), &lifecycle)
+                .map_err(std::io::Error::other)?;
 
             if crate::dev_profile::is_dev_profile() {
                 if let Err(error) = crate::dev_console::prewarm_window(app.handle()) {

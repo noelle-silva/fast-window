@@ -80,7 +80,7 @@ fn extract_provided_token<'a>(
 }
 
 /// 鉴权入口：
-/// - `GET /health` 始终免鉴权（用于 `eucli-inst` 探活与 `fwin ping` 告知 `authRequired`）；
+/// - `GET /health` 始终免鉴权（用于本地探活与 `fwin ping` 告知 `authRequired`）；
 /// - 未配置令牌时放行本机回环请求；
 /// - 已配置令牌时校验 `X-FW-Control-Token` 或 `Authorization: Bearer`。
 pub(crate) fn authorize_request(

@@ -73,6 +73,10 @@ jobs:
       - name: Unit & property tests (verify-unit)
         run: node scripts/run-eucli-actions.mjs verify-unit
 
+      - name: Real-instance verification (Windows)
+        if: runner.os == 'Windows'
+        run: node scripts/run-eucli-actions.mjs verify-instances
+
       - name: Build host Windows MSI installer
         run: node scripts/build-host-msi.mjs --keep-version
 
