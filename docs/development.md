@@ -56,6 +56,8 @@ node scripts/run-eucli-actions.mjs verify-ui-fast
 node scripts/run-eucli-actions.mjs verify-fast
 node scripts/run-eucli-actions.mjs verify-e2e
 node scripts/run-eucli-actions.mjs verify-all
+node scripts/run-eucli-actions.mjs ci-status
+node scripts/run-eucli-actions.mjs ci-watch
 ```
 
 | 封装 | 内容 |
@@ -66,6 +68,8 @@ node scripts/run-eucli-actions.mjs verify-all
 | `verify-fast` | 静态门禁 → TS 属性测试 → 轻量界面直连档，用于提交前的快速反馈 |
 | `verify-e2e` | 轻量界面直连档（`atom-ui-light`）→ 真实静默宿主实机档（`atom-host-silent`）→ 服务发现与直连模拟应用验收档（`atom-service-discovery`），均由 `eucli-inst` 租约隔离 |
 | `verify-all` | 静态门禁 → 全量单测 → 界面实机两档 → 测试数据端到端（`atom-inst-testdata`）→ 真实静默宿主实机档 → 服务发现与直连验收档，全量闭环 |
+| `ci-status` | 查看最近 5 次云端 CI 运行状态（`gh run list --limit 5`） |
+| `ci-watch` | 以 30 秒轮询间隔监听云端 CI 并透传退出码（`gh run watch --interval 30 --exit-status`） |
 
 底层原子可单独直调：
 
@@ -119,11 +123,14 @@ git switch -c feat/your-feature
 # 2. 本地改完后推分支，自动触发云端 Windows CI 全检与宿主 MSI 构建
 #    推送 feat/**、fix/**、chore/**、ci/** 会自动触发工作流
 git push -u origin feat/your-feature
-gh run watch
+gh run watch --interval 30 --exit-status
+# 或通过动作清单查看/监听云端运行状态：
+# node scripts/run-eucli-actions.mjs ci-status
+# node scripts/run-eucli-actions.mjs ci-watch
 
 # 3. 确认云端全绿后发起 PR 合入 main 并删除分支
 gh pr create --base main --head feat/your-feature
 ```
 
 <!-- edm-dep: package.json @ 6eaa321ec1e6 -->
-<!-- edm-dep: eucli-run.json @ 50c477b0cb6b -->
+<!-- edm-dep: eucli-run.json @ 64b085b95d07 -->
