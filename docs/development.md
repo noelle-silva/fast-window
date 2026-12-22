@@ -56,7 +56,9 @@ node scripts/run-eucli-actions.mjs verify-ui-fast
 node scripts/run-eucli-actions.mjs verify-fast
 node scripts/run-eucli-actions.mjs verify-e2e
 node scripts/run-eucli-actions.mjs verify-instances
+node scripts/run-eucli-actions.mjs verify-instances-local
 node scripts/run-eucli-actions.mjs verify-all
+node scripts/run-eucli-actions.mjs verify-all-local
 node scripts/run-eucli-actions.mjs ci-status
 node scripts/run-eucli-actions.mjs ci-watch
 ```
@@ -64,12 +66,14 @@ node scripts/run-eucli-actions.mjs ci-watch
 | 封装 | 内容 |
 | --- | --- |
 | `verify-static` | 统一静态检查 → 静态密钥扫描（`dir` / `staged` / `git` 三模式）→ 宿主版本一致性校验 |
-| `verify-unit` | 构建脚本单测 → 前端治理契约单测 → TS 属性测试（`fast-check`）→ 双 Rust crate 单测（含 `proptest`）→ 密钥扫描原子单测 → 仓内隔离底座与自检器单测 → 测试数据生成器与端到端验证原子单测 |
+| `verify-unit` | 构建脚本单测 → 前端治理契约单测 → TS 属性测试（`fast-check`）→ 双 Rust crate 单测（含 `proptest`）→ 密钥扫描原子单测 → 仓内隔离底座与自检器单测 → 默认云端 CI 路由器离线单测 → 测试数据生成器与端到端验证原子单测 |
 | `verify-ui-fast` | 轻量界面直连档（`atom-ui-light`）→ 固定种子 UI 状态机探索（`atom-ui-property`），基于仓内零依赖 `localinst` 会话隔离 |
 | `verify-fast` | 静态门禁 → TS 属性测试 → 轻量界面直连档，用于提交前的快速反馈 |
 | `verify-e2e` | 轻量界面直连档（`atom-ui-light`）→ 真实静默宿主实机档（`atom-host-silent`）→ 服务发现与直连模拟应用验收档（`atom-service-discovery`），基于仓内零依赖 `localinst` 会话隔离 |
-| `verify-instances` | 完整隔离自检器（`atom-verify-isolation`）→ 界面实机两档（`verify-ui-fast`）→ 测试数据端到端（`atom-inst-testdata`）→ 真实静默宿主实机档（`atom-host-silent`）→ 服务发现与直连验收档（`atom-service-discovery`），本地与 Windows 云端 CI 共用同一入口 |
-| `verify-all` | 静态门禁 → 全量单测 → 真机实例全量验收（`verify-instances`），全量闭环 |
+| `verify-instances` | 默认经 [.dev-tools/ci-route](../.dev-tools/ci-route/README.md) 路由到 GitHub Actions 云端 CI 执行真机实例全量验收（未提交或未推送时拦截并提示） |
+| `verify-instances-local` | 本机兜底：完整隔离自检器（`atom-verify-isolation`）→ 界面实机两档（`verify-ui-fast`）→ 测试数据端到端（`atom-inst-testdata`）→ 真实静默宿主实机档（`atom-host-silent`）→ 服务发现与直连验收档（`atom-service-discovery`），也是 Windows 云端 CI 实际执行的入口 |
+| `verify-all` | 默认经 [.dev-tools/ci-route](../.dev-tools/ci-route/README.md) 路由到云端 CI 执行全量闭环（复用已有结果或 30 秒低频接管） |
+| `verify-all-local` | 本机兜底：静态门禁 → 全量单测 → 本机真机实例全量验收（`verify-instances-local`） |
 | `ci-status` | 查看最近 5 次云端 CI 运行状态（`gh run list --limit 5`） |
 | `ci-watch` | 以 30 秒轮询间隔监听云端 CI 并透传退出码（`gh run watch --interval 30 --exit-status`） |
 
@@ -112,7 +116,7 @@ node scripts/bump-host-version.mjs --bump patch --dry-run
 
 仓库通过 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) 在 GitHub Actions `windows-latest` 上运行薄外壳云端验证（直接调用 `node scripts/run-eucli-actions.mjs`）：
 
-- **云端自动执行**：`verify-static`（静态检查、密钥扫描、版本一致性）→ `verify-unit`（脚本、前端、属性测试、双 Rust crate、隔离底座与测试数据工具自测）→ `verify-instances`（Windows 真实实例全量验收：`atom-verify-isolation`、`verify-ui-fast`、`atom-inst-testdata`、`atom-host-silent`、`atom-service-discovery`）→ `node scripts/build-host-msi.mjs --keep-version`（宿主 Windows MSI 安装包构建，并上传 14 天构建产物 `fast-window-host-msi-windows`）→ `cargo build --release --manifest-path fastwindow-cli/Cargo.toml`（`fwin` CLI 发布态构建验证）。
+- **云端自动执行**：`verify-static`（静态检查、密钥扫描、版本一致性）→ `verify-unit`（脚本、前端、属性测试、双 Rust crate、隔离底座、CI 路由器与测试数据工具自测）→ `verify-instances-local`（Windows 真实实例全量验收：`atom-verify-isolation`、`verify-ui-fast`、`atom-inst-testdata`、`atom-host-silent`、`atom-service-discovery`，直接调用本机底层入口以避免触发 `ci-route` 防递归守卫）→ `node scripts/build-host-msi.mjs --keep-version`（宿主 Windows MSI 安装包构建，并上传 14 天构建产物 `fast-window-host-msi-windows`）→ `cargo build --release --manifest-path fastwindow-cli/Cargo.toml`（`fwin` CLI 发布态构建验证）。
 - **本地交互式调试**：需要人工目测或 AI 交互式控制多实例时，可直接传 `--instance` / `--data-dir` / `--dev-console-port` / `--cdp-port`（或同名 `FAST_WINDOW_*` 环境变量）就地拉起隔离实例，与云端验证共用同一套参数化自隔离机制。
 
 推荐日常协作流程：
@@ -136,4 +140,4 @@ gh pr create --base main --head feat/your-feature
 ```
 
 <!-- edm-dep: package.json @ 6eaa321ec1e6 -->
-<!-- edm-dep: eucli-run.json @ 6e07f08c9bb8 -->
+<!-- edm-dep: eucli-run.json @ 5bfe93ae4949 -->

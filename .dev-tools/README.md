@@ -9,6 +9,7 @@
 | 内容 | 干嘛的 | 什么时候必读 |
 | --- | --- | --- |
 | [eucli-testdata](eucli-testdata/README.md) | 零依赖宿主测试数据生成器：最小可启动基底、固化应用与宿主偏好、固定种子批量数据、故障样本，主题可自由叠加 | 需要构造宿主配置、应用注册数据或坏包样本时 |
+| [ci-route](ci-route/README.md) | 重型验证默认云端 CI 路由器：将 `verify-all` / `verify-instances` 默认路由到 GitHub Actions 云端 CI 并保留 `*-local` 本机兜底 | 调整默认云端验证路由、防递归守卫或离线单测时 |
 | [通用验证原子](general-verification-tools/README.md) | 统一静态检查与静态密钥扫描原子，以及 `eucli-run.json` 的原子/薄封装声明 | 执行或调整仓内验证命令时 |
 | `adapter.toml`（契约 4） | 供 `eucli-cf` 在开分支时读取，按模板 `launch/launch.example.json` 渲染生成当前分支专用的 `launch/launch.local.json`（不进 Git）。配置项语义见 [launch/README.md](../launch/README.md) | 调整开分支自动生成规则时 |
 
