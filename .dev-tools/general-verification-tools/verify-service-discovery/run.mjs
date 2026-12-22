@@ -1611,10 +1611,19 @@ async function verifyInSession(startedAt, {
     assertCondition(!hostBStderr.includes(bizMarker) && !hostBStdout.includes(bizMarker), 'A06 宿主输出不得泄露业务连接凭据')
     for (const rootDir of [dataDirA, hostBDataDir]) {
       for (const file of collectFilesRecursive(rootDir)) {
-        if (file.includes('webview2') || path.basename(file) === '.fast-window.lock') continue
-        const stat = fs.statSync(file)
-        if (stat.size > 2 * 1024 * 1024) continue
-        const text = fs.readFileSync(file, 'utf8')
+        const baseName = path.basename(file)
+        if (file.includes('webview2') || baseName === '.fast-window.lock') continue
+        let stat
+        let text
+        try {
+          stat = fs.statSync(file)
+          if (stat.size > 2 * 1024 * 1024) continue
+          text = fs.readFileSync(file, 'utf8')
+        } catch (error) {
+          // 宿主原子写盘（.tmp-*.json -> rename）可能在枚举与读取之间瞬间完成改名。
+          if (error?.code === 'ENOENT' && baseName.startsWith('.tmp-')) continue
+          throw error
+        }
         assertCondition(!text.includes(bizMarker), `A06 连接机密不得落盘：${file}`)
         assertCondition(!text.includes('fw-host-service-'), `A06 会话凭据不得落盘：${file}`)
       }
