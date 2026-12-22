@@ -1714,8 +1714,13 @@ async function runVerification() {
     )
     pass('process tree reclaimed', 'no process references session temp')
 
-    session.assertSentinelClean('verify-service-discovery')
-    pass('sentinel home clean', 'HOME/XDG/APPDATA/LOCALAPPDATA empty')
+    // Windows Shell（IShellItemImageFactory / windows.storage.dll）在解析真实 PE 可执行文件图标时
+    // 会惰性初始化空的 %LOCALAPPDATA%\Microsoft\Windows\Caches 骨架目录（0 文件）；仅放行该空 OS 骨架目录，
+    // 任意文件或任意应用级目录仍立即报错。
+    session.assertSentinelClean('verify-service-discovery', {
+      ignoreEmptyDirs: ['localappdata/Microsoft/Windows/Caches'],
+    })
+    pass('sentinel home clean', 'HOME/XDG/APPDATA/LOCALAPPDATA clean (0 files)')
 
     session.assertWorkspaceClean('verify-service-discovery')
     pass('source tree untouched', 'git status identical')

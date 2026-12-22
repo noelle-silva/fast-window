@@ -62,27 +62,67 @@ function listEntriesRecursive(dir, prefix = '', out = []) {
   const entries = fs.readdirSync(dir, { withFileTypes: true })
   for (const entry of entries) {
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name
-    out.push(rel)
-    if (entry.isDirectory()) {
+    const isDirectory = entry.isDirectory()
+    out.push({ rel, isDirectory })
+    if (isDirectory) {
       listEntriesRecursive(path.join(dir, entry.name), rel, out)
     }
   }
   return out
 }
 
-export function findSentinelLeaks(sentinel) {
-  const leaks = []
-  for (const [key] of SENTINEL_KEYS) {
-    const dir = sentinel.dirs[key]
-    for (const rel of listEntriesRecursive(dir)) {
-      leaks.push(`${key}/${rel}`)
-    }
-  }
-  return leaks
+function normalizeRel(value) {
+  return String(value || '')
+    .trim()
+    .replaceAll('\\', '/')
+    .replace(/^\/+|\/+$/g, '')
+    .toLowerCase()
 }
 
-export function assertSentinelClean(sentinel, label = '隔离实例') {
-  const leaks = findSentinelLeaks(sentinel)
+function buildAllowedEmptyDirSet(ignoreEmptyDirs) {
+  const allowed = new Set()
+  for (const raw of ignoreEmptyDirs || []) {
+    const norm = normalizeRel(raw)
+    if (!norm) continue
+    const parts = norm.split('/')
+    for (let index = 1; index <= parts.length; index += 1) {
+      allowed.add(parts.slice(0, index).join('/'))
+    }
+  }
+  return allowed
+}
+
+export function findSentinelLeaks(sentinel, { ignoreEmptyDirs = [] } = {}) {
+  const allowedEmptyDirs = buildAllowedEmptyDirSet(ignoreEmptyDirs)
+  const items = []
+  for (const [key] of SENTINEL_KEYS) {
+    const dir = sentinel.dirs[key]
+    for (const entry of listEntriesRecursive(dir)) {
+      const fullRel = `${key}/${entry.rel}`
+      items.push({
+        rel: fullRel,
+        norm: normalizeRel(fullRel),
+        isDirectory: entry.isDirectory,
+      })
+    }
+  }
+
+  if (allowedEmptyDirs.size === 0) {
+    return items.map((item) => item.rel)
+  }
+
+  const realLeaks = items.filter((item) => !item.isDirectory || !allowedEmptyDirs.has(item.norm))
+  return items
+    .filter((item) => {
+      if (!item.isDirectory || !allowedEmptyDirs.has(item.norm)) return true
+      const prefix = `${item.norm}/`
+      return realLeaks.some((leak) => leak.norm.startsWith(prefix))
+    })
+    .map((item) => item.rel)
+}
+
+export function assertSentinelClean(sentinel, label = '隔离实例', options = {}) {
+  const leaks = findSentinelLeaks(sentinel, options)
   if (leaks.length > 0) {
     const preview = leaks.slice(0, 20).join('\n  - ')
     const suffix = leaks.length > 20 ? `\n  ... 及另外 ${leaks.length - 20} 项` : ''

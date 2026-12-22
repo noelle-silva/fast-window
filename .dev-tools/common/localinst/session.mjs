@@ -63,8 +63,8 @@ export function createSession(prefix, { repoRoot, forbiddenDirs } = {}) {
       return filePath
     },
 
-    assertSentinelClean(label = prefix) {
-      assertSentinelClean(sentinel, label)
+    assertSentinelClean(label = prefix, options = {}) {
+      assertSentinelClean(sentinel, label, options)
     },
 
     assertWorkspaceClean(label = prefix) {

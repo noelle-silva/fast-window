@@ -71,6 +71,49 @@ test('sentinel: clean sentinel passes and leaked write fails with path detail', 
   }
 })
 
+test('sentinel: ignoreEmptyDirs only allows declared empty dirs and still fails on files or other dirs', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'localinst-sentinel-empty-'))
+  try {
+    const sentinel = createSentinelHome(root)
+    const osCachesDir = path.join(sentinel.dirs.localappdata, 'Microsoft', 'Windows', 'Caches')
+    fs.mkdirSync(osCachesDir, { recursive: true })
+
+    // 默认严格模式拒绝
+    assert.throws(() => assertSentinelClean(sentinel, 'default-strict'), /Microsoft\/Windows\/Caches/)
+
+    // 显式声明该空 OS 骨架目录后放行
+    assert.doesNotThrow(() =>
+      assertSentinelClean(sentinel, 'allowed-empty', {
+        ignoreEmptyDirs: ['localappdata/Microsoft/Windows/Caches'],
+      }),
+    )
+
+    // 一旦出现任意文件，即使位于声明目录内也立即失败
+    const leakedFile = path.join(osCachesDir, 'cversions.db')
+    fs.writeFileSync(leakedFile, 'data', 'utf8')
+    assert.throws(
+      () =>
+        assertSentinelClean(sentinel, 'file-inside-allowed', {
+          ignoreEmptyDirs: ['localappdata/Microsoft/Windows/Caches'],
+        }),
+      /cversions\.db/,
+    )
+    fs.rmSync(leakedFile, { force: true })
+
+    // 同级未声明目录（即使为空）仍立即失败
+    fs.mkdirSync(path.join(sentinel.dirs.localappdata, 'FastWindow'), { recursive: true })
+    assert.throws(
+      () =>
+        assertSentinelClean(sentinel, 'sibling-dir', {
+          ignoreEmptyDirs: ['localappdata/Microsoft/Windows/Caches'],
+        }),
+      /localappdata\/FastWindow/,
+    )
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test('session: creates isolated dirs, spawns managed process, and cleans up on close', async () => {
   const session = createSession('localinst-unit')
   const rootDir = session.rootDir
