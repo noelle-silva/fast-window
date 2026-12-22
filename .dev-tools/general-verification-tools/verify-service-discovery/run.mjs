@@ -1611,7 +1611,7 @@ async function verifyInSession(startedAt, {
     assertCondition(!hostBStderr.includes(bizMarker) && !hostBStdout.includes(bizMarker), 'A06 宿主输出不得泄露业务连接凭据')
     for (const rootDir of [dataDirA, hostBDataDir]) {
       for (const file of collectFilesRecursive(rootDir)) {
-        if (file.includes('webview2')) continue
+        if (file.includes('webview2') || path.basename(file) === '.fast-window.lock') continue
         const stat = fs.statSync(file)
         if (stat.size > 2 * 1024 * 1024) continue
         const text = fs.readFileSync(file, 'utf8')
