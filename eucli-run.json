@@ -21,6 +21,8 @@
     "verify-ui-fast": "node scripts/run-eucli-actions.mjs atom-ui-light atom-ui-property",
     "verify-fast": "node scripts/run-eucli-actions.mjs verify-static atom-test-property atom-ui-light",
     "verify-e2e": "node scripts/run-eucli-actions.mjs atom-ui-light atom-host-silent atom-service-discovery",
-    "verify-all": "node scripts/run-eucli-actions.mjs verify-static verify-unit verify-ui-fast atom-inst-testdata atom-host-silent atom-service-discovery"
+    "verify-all": "node scripts/run-eucli-actions.mjs verify-static verify-unit verify-ui-fast atom-inst-testdata atom-host-silent atom-service-discovery",
+    "ci-status": "gh run list --limit 5",
+    "ci-watch": "gh run watch --interval 30 --exit-status"
   }
 }
