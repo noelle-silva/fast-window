@@ -75,7 +75,8 @@ const USAGE = `用法：node .dev-tools/general-verification-tools/verify-testda
 async function waitFor(check, { timeoutMs = 15_000, intervalMs = 200, description = '条件' } = {}) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    if (await check()) return true
+    const value = await check()
+    if (value) return value
     await sleep(intervalMs)
   }
   throw new VerificationError(`等待超时（${timeoutMs}ms）：${description}`)
@@ -317,6 +318,18 @@ async function runVerification(startedAt, options) {
     }
     pass('dev console health', `listening=true port=${health.port}`)
     report.steps.push({ step: 'health', status: 'pass' })
+
+    await waitFor(
+      async () => {
+        try {
+          const targets = await listPageTargets(cdpPort, { timeoutMs: 2_000 })
+          return targets.length > 0
+        } catch {
+          return false
+        }
+      },
+      { timeoutMs: 30_000, intervalMs: 250, description: '宿主 WebView2 CDP 页面目标就绪' },
+    )
 
     report.processTree = assertProcessTreeIsolated(launchInfo, repoRoot, dataDir)
     report.steps.push({ step: 'process-tree', status: 'pass' })

@@ -67,7 +67,8 @@ function isWithin(parent, child) {
 async function waitFor(check, { timeoutMs = 15_000, intervalMs = 200, description = '条件' } = {}) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    if (await check()) return true
+    const value = await check()
+    if (value) return value
     await sleep(intervalMs)
   }
   throw new VerificationError(`等待超时（${timeoutMs}ms）：${description}`)

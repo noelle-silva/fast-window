@@ -69,21 +69,6 @@ fn main() {
 }
 `
 
-function requireEnv(name) {
-  const value = String(process.env[name] || '').trim()
-  if (!value) throw new VerificationError(`缺少环境变量 ${name}`)
-  return value
-}
-
-function readPort(name) {
-  const raw = requireEnv(name)
-  const port = Number(raw)
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
-    throw new VerificationError(`${name} 不是合法端口：${raw}`)
-  }
-  return port
-}
-
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
