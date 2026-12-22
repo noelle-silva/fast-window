@@ -46,9 +46,10 @@ pnpm run tauri -- build     # 桌面安装包 / 可执行文件
 
 ## 自动化验证
 
-根目录 `eucli-run.json` 只登记只读检查与测试动作，由 `scripts/run-eucli-actions.mjs` 串行执行：
+本地与云端共享同一套基于根目录 `eucli-run.json` 的只读检查与测试动作清单，既可以通过 `eucli-run` 调用，也可以直接通过仓库内置的零依赖动作执行器 `scripts/run-eucli-actions.mjs` 串行执行：
 
 ```bash
+node scripts/run-eucli-actions.mjs --list
 node scripts/run-eucli-actions.mjs verify-static
 node scripts/run-eucli-actions.mjs verify-unit
 node scripts/run-eucli-actions.mjs verify-ui-fast
@@ -98,6 +99,30 @@ Rust 侧属性测试使用 `proptest`（仅 `[dev-dependencies]`）。所有 `pr
 ```bash
 node scripts/bump-host-version.mjs --check
 node scripts/bump-host-version.mjs --bump patch --dry-run
+```
+
+## Windows 云端 CI 与分支协作流
+
+仓库通过 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) 在 GitHub Actions `windows-latest` 上运行薄外壳云端验证（直接调用 `node scripts/run-eucli-actions.mjs`）：
+
+- **云端自动执行**：`verify-static`（静态检查、密钥扫描、版本一致性）→ `verify-unit`（脚本、前端、属性测试、双 Rust crate 与工具自测）→ `node scripts/build-host-msi.mjs --keep-version`（宿主 Windows MSI 安装包构建，并上传 14 天构建产物 `fast-window-host-msi-windows`）→ `cargo build --release --manifest-path fastwindow-cli/Cargo.toml`（`fwin` CLI 发布态构建验证）。
+- **暂留本地边界**：依赖 `eucli-inst` 租约的界面、测试数据真机与真实宿主静默实机验收（`verify-ui-fast`、`atom-inst-testdata`、`atom-host-silent`、`atom-service-discovery`、`verify-e2e`）暂维持本地执行，不强塞进云端 CI。
+
+推荐日常协作流程：
+
+```powershell
+# 1. 从最新 main 开独立开发分支（main 保持干净，不直接提交）
+git switch main
+git pull --ff-only
+git switch -c feat/your-feature
+
+# 2. 本地改完后推分支，自动触发云端 Windows CI 全检与宿主 MSI 构建
+#    推送 feat/**、fix/**、chore/**、ci/** 会自动触发工作流
+git push -u origin feat/your-feature
+gh run watch
+
+# 3. 确认云端全绿后发起 PR 合入 main 并删除分支
+gh pr create --base main --head feat/your-feature
 ```
 
 <!-- edm-dep: package.json @ 6eaa321ec1e6 -->

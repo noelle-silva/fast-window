@@ -25,20 +25,24 @@
 
 ## `eucli-run` 封装入口
 
-底层原子统一由仓根 `eucli-run.json` 的 `atom-*` 动作声明，封装层只按动作名串行调用：
+底层原子统一由仓根 `eucli-run.json` 的 `atom-*` 动作声明，封装层只按动作名串行调用。下列封装均可通过 `node scripts/run-eucli-actions.mjs <动作名>` 直接驱动（与 GitHub Actions Windows 云端 CI 共享同一入口），也可通过 `eucli-run` 调用：
 
 | 封装 | 串行动作 | 用途 |
 | --- | --- | --- |
-| `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-version-check` | 静态检查、密钥扫描与版本一致性 |
-| `verify-unit` | `atom-test-scripts` → `atom-test-unit` → `atom-test-property` → `atom-test-rust` → `atom-test-secret-scan` → `atom-test-testdata` | 构建脚本单测、前端单测与治理契约、TS 属性测试、双 Rust crate 测试（含 `proptest`）、密钥扫描原子单测、测试数据生成器与端到端验证原子单测 |
-| `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 轻量界面直连档 + 固定种子 UI 状态机探索 |
-| `verify-fast` | `verify-static` → `atom-test-property` → `atom-ui-light` | 快速反馈：静态门禁、属性测试与轻量界面直连档 |
-| `verify-e2e` | `atom-ui-light` → `atom-host-silent` → `atom-service-discovery` | 宿主隔离实机与模拟应用服务发现直连验收 |
-| `verify-all` | `verify-static` → `verify-unit` → `verify-ui-fast` → `atom-inst-testdata` → `atom-host-silent` → `atom-service-discovery` | 全量闭环：静态、单测、界面实机、测试数据端到端、真实静默宿主与服务发现直连 |
+| `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-version-check` | 静态检查、密钥扫描与版本一致性（云端 CI 与本地共享） |
+| `verify-unit` | `atom-test-scripts` → `atom-test-unit` → `atom-test-property` → `atom-test-rust` → `atom-test-secret-scan` → `atom-test-testdata` | 构建脚本单测、前端单测与治理契约、TS 属性测试、双 Rust crate 测试（含 `proptest`）、密钥扫描原子单测、测试数据生成器与端到端验证原子单测（云端 CI 与本地共享） |
+| `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 轻量界面直连档 + 固定种子 UI 状态机探索（本地 `eucli-inst` 租约边界） |
+| `verify-fast` | `verify-static` → `atom-test-property` → `atom-ui-light` | 快速反馈：静态门禁、属性测试与轻量界面直连档（本地） |
+| `verify-e2e` | `atom-ui-light` → `atom-host-silent` → `atom-service-discovery` | 宿主隔离实机与模拟应用服务发现直连验收（本地 `eucli-inst` 租约边界） |
+| `verify-all` | `verify-static` → `verify-unit` → `verify-ui-fast` → `atom-inst-testdata` → `atom-host-silent` → `atom-service-discovery` | 全量闭环：静态、单测、界面实机、测试数据端到端、真实静默宿主与服务发现直连（本地） |
 
-在仓库根运行封装：
+在仓库根直接运行或通过 `eucli-run` 运行：
 
 ```text
+node scripts/run-eucli-actions.mjs --list
+node scripts/run-eucli-actions.mjs verify-static
+node scripts/run-eucli-actions.mjs verify-unit
+
 eucli-run run fast-window verify-static
 eucli-run run fast-window verify-unit
 eucli-run run fast-window verify-ui-fast
@@ -47,6 +51,6 @@ eucli-run run fast-window verify-e2e
 eucli-run run fast-window verify-all
 ```
 
-封装统一由 `scripts/run-eucli-actions.mjs` 读取 `eucli-run.json` 并按动作名串行执行，失败立即透传子进程非零退出码；任一封装也可嵌套引用其他封装，循环引用会被拒绝。
+封装统一由 `scripts/run-eucli-actions.mjs` 读取 `eucli-run.json` 并按动作名串行执行，支持 `--list`、`--manifest <path>` 与嵌套调用，失败立即透传子进程非零退出码；循环引用与超深嵌套会被拒绝。
 
 `eucli-run.json` 只登记只读检查与测试动作，不声明发版、推送或修改源码的动作。
