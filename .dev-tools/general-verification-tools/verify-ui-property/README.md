@@ -2,7 +2,7 @@
 
 # verify-ui-property：固定种子 UI 状态机探索
 
-在 `eucli-inst` 隔离租约内用无头 Chromium/Edge 经原生 CDP，对宿主现役界面执行固定种子的多步随机交互探索。它补的是「单条路径走通」之外的空白：确定性地把界面在主页搜索、列表点击、设置页签、应用商店、后台管理、应用注册面板与导入对话框之间来回切换，每一步都重新核验界面没有白屏或崩溃。
+在仓内 `localinst` 自隔离会话内用无头 Chromium/Edge 经原生 CDP，对宿主现役界面执行固定种子的多步随机交互探索。它补的是「单条路径走通」之外的空白：确定性地把界面在主页搜索、列表点击、设置页签、应用商店、后台管理、应用注册面板与导入对话框之间来回切换，每一步都重新核验界面没有白屏或崩溃。
 
 ## 入口
 
@@ -25,7 +25,6 @@ node .dev-tools/general-verification-tools/verify-ui-property/run.mjs --seed 202
 
 - Node.js 22+（CDP 驱动使用 Node 内置 WebSocket，不引入第三方包）；
 - 已执行 `pnpm install`；
-- 宿主机 `eucli-inst-server` 已运行且 `eucli-inst ping` 可达；
 - 本机存在 Edge 或 Chrome。可用 `FAST_WINDOW_CDP_BROWSER`（或 `CHROME_PATH` / `EDGE_PATH`）显式指定浏览器可执行文件。
 
 ## 探索内容
@@ -49,13 +48,13 @@ node .dev-tools/general-verification-tools/verify-ui-property/run.mjs --seed 202
 
 ## 隔离与零污染
 
-- 清单 `launch/eucli-inst-ui.toml` 申请 `web` 端口并托管 Vite 开发服务，浏览器直连适配层只在租约进程内生效；
-- Vite 依赖预构建缓存改道租约临时目录，浏览器使用租约内的独立用户数据目录与自选调试端口；
-- 外层运行前后比对 `git status --porcelain`，清单侧另有 `[protect] git_clean = true` 双重兜底；
-- 租约回收后核验 Vite 端口关闭、本次租约归零。
+- 由 `.dev-tools/common/localinst/` 分配动态回环端口与隔离会话，直接托管 `scripts/dev-web-harness.mjs`，浏览器直连适配层只在会话进程内生效；
+- Vite 依赖预构建缓存改道会话临时目录，浏览器使用会话内的独立用户数据目录与自选调试端口；
+- 运行前后校验 `git status --porcelain` 与哨兵用户主目录零越界写入；
+- 会话回收后核验 Vite 端口关闭与残留进程清零。
 
 ## 输出与证据
 
 - 每一步打印 `PASS | step n/N | 动作 | 明细 | view=...`，末尾打印 `ALL PASS | verify-ui-property | 总耗时 ... | seed=... steps=...`；
-- 完整种子与动作序列写入租约证据目录（复用 `launch/eucli-inst-ui.toml` 的 `fast-window-ui-light/<lease>/`）：`ui-property-report.json`（含动作、视图状态、控制台告警与页面错误）；
+- 完整种子与动作序列写入隔离会话证据目录：`ui-property-report.json`（含动作、视图状态、控制台告警与页面错误）；
 - 失败时以非 0 退出，并原样打印 console.error / pageerror 内容与出错步骤。

@@ -112,9 +112,8 @@ export function buildRegisterNegativeCases(faultsRoot) {
 /**
  * 向上查找祖先 `fw-app.json`。
  *
- * 「缺失清单」样本只有在整条祖先链上都没有清单时才是有效样本：
- * 租约目录嵌在 eucli-inst 自己的应用包内，若把样本放进租约，
- * 宿主会先命中 eucli-inst 的清单，测到的就不再是「缺失清单」。
+ * 「缺失清单」样本只有在整条祖先链上都没有清单时才是有效样本，
+ * 避免宿主向上遍历时命中仓库或工具目录自带的清单文件。
  */
 export function findAncestorManifest(startPath) {
   let current = path.resolve(startPath)

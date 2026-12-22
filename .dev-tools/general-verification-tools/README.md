@@ -10,17 +10,18 @@
 | --- | --- | --- |
 | [verify-static-lint](verify-static-lint/README.md) | 统一静态检查：`tsc --noEmit`、`eslint .`、`src-tauri` 与 `fastwindow-cli` 双 Rust crate `cargo clippy -- -D warnings`；`--rust-test` 执行双 crate 单元测试 | `node .dev-tools/general-verification-tools/verify-static-lint/run.mjs` |
 | [verify-secret-scan](verify-secret-scan/README.md) | 基于 gitleaks 的静态密钥扫描，覆盖工作树、暂存区与全量历史 | `node .dev-tools/general-verification-tools/verify-secret-scan/run.mjs` |
-| [verify-ui-light](verify-ui-light/README.md) | `eucli-inst` 租约内的轻量界面直连档：受控浏览器适配层 + 无头 CDP 验证主页应用与快捷入口搜索、设置、应用商店与应用注册视图 | `node .dev-tools/general-verification-tools/verify-ui-light/run.mjs` |
-| [verify-ui-property](verify-ui-property/README.md) | `eucli-inst` 租约内的固定种子 UI 状态机探索：主页搜索、列表点击、各宿主页与设置页签随机转移，每步核验根容器非空与 0 console error / 0 pageerror | `node .dev-tools/general-verification-tools/verify-ui-property/run.mjs` |
-| [verify-host-silent](verify-host-silent/README.md) | `eucli-inst` 租约内的真实静默桌面宿主实机档：0 可见窗口、WebView2 CDP、数据隔离与真实 `fwin` 注册正/负向闭环 | `node .dev-tools/general-verification-tools/verify-host-silent/run.mjs` |
-| [verify-service-discovery](verify-service-discovery/README.md) | `eucli-inst` 租约内的真实宿主 + 模拟应用服务发现与直连端到端验收（覆盖发现、隔离、精确连接、3 秒超时、透明转交、重启重连与双宿主多实例隔离） | `node .dev-tools/general-verification-tools/verify-service-discovery/run.mjs` |
-| [verify-testdata](verify-testdata/README.md) | `eucli-inst` 租约内的测试数据端到端验证：生成器契约自检、`showcase` 真实宿主装载与界面展示、故障样本负向注册与注册表零篡改 | `node .dev-tools/general-verification-tools/verify-testdata/run.mjs` |
+| [verify-isolation](verify-isolation/README.md) | 仓内自隔离完整自检器：双宿主并发隔离、数据目录锁冲突拒绝、控制端口冲突拒绝、参数覆盖优先级、哨兵目录零越界与停机清零 | `node .dev-tools/general-verification-tools/verify-isolation/run.mjs` |
+| [verify-ui-light](verify-ui-light/README.md) | 仓内 `localinst` 会话内的轻量界面直连档：受控浏览器适配层 + 无头 CDP 验证主页应用与快捷入口搜索、设置、应用商店与应用注册视图 | `node .dev-tools/general-verification-tools/verify-ui-light/run.mjs` |
+| [verify-ui-property](verify-ui-property/README.md) | 仓内 `localinst` 会话内的固定种子 UI 状态机探索：主页搜索、列表点击、各宿主页与设置页签随机转移，每步核验根容器非空与 0 console error / 0 pageerror | `node .dev-tools/general-verification-tools/verify-ui-property/run.mjs` |
+| [verify-host-silent](verify-host-silent/README.md) | 仓内 `localinst` 会话内的真实静默桌面宿主实机档：0 可见窗口、WebView2 CDP、数据隔离与真实 `fwin` 注册正/负向闭环 | `node .dev-tools/general-verification-tools/verify-host-silent/run.mjs` |
+| [verify-service-discovery](verify-service-discovery/README.md) | 仓内 `localinst` 会话内的真实宿主 + 模拟应用服务发现与直连端到端验收（覆盖发现、隔离、精确连接、3 秒超时、透明转交、重启重连与双宿主多实例隔离） | `node .dev-tools/general-verification-tools/verify-service-discovery/run.mjs` |
+| [verify-testdata](verify-testdata/README.md) | 仓内 `localinst` 会话内的测试数据端到端验证：生成器契约自检、`showcase` 真实宿主装载与界面展示、故障样本负向注册与注册表零篡改 | `node .dev-tools/general-verification-tools/verify-testdata/run.mjs` |
 
-`verify-ui-light`、`verify-ui-property`、`verify-host-silent` 与 `verify-testdata` 共用 [lib](lib/) 下的零依赖驱动：
+`verify-isolation`、`verify-ui-light`、`verify-ui-property`、`verify-host-silent`、`verify-service-discovery` 与 `verify-testdata` 共用 `.dev-tools/common/localinst/` 与 [lib](lib/) 下的零依赖驱动：
 
 - `cdp.mjs`：原生 CDP 连接、navigate（`AbortSignal` 收口）、求值、等待与 console/pageerror 采集；
 - `process-probe.mjs`：端口关闭探测、进程树枚举、Win32 顶层可见窗口枚举与进程树终止；
-- `runtime.mjs`：仓库根断言、`git status` 快照对比、`eucli-inst` 租约台账核验与证据落盘；
+- `runtime.mjs`：仓库根断言、`git status` 快照对比与证据落盘；
 - `host-binary.mjs`：`fast-window.exe` / `fwin.exe` 定位与按需自动编译，含深路径 `CARGO_TARGET_DIR` 改道与 schema 恢复。
 
 ## `eucli-run` 封装入口
@@ -30,11 +31,12 @@
 | 封装 | 串行动作 | 用途 |
 | --- | --- | --- |
 | `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-version-check` | 静态检查、密钥扫描与版本一致性（云端 CI 与本地共享） |
-| `verify-unit` | `atom-test-scripts` → `atom-test-unit` → `atom-test-property` → `atom-test-rust` → `atom-test-secret-scan` → `atom-test-testdata` | 构建脚本单测、前端单测与治理契约、TS 属性测试、双 Rust crate 测试（含 `proptest`）、密钥扫描原子单测、测试数据生成器与端到端验证原子单测（云端 CI 与本地共享） |
-| `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 轻量界面直连档 + 固定种子 UI 状态机探索（本地 `eucli-inst` 租约边界） |
-| `verify-fast` | `verify-static` → `atom-test-property` → `atom-ui-light` | 快速反馈：静态门禁、属性测试与轻量界面直连档（本地） |
-| `verify-e2e` | `atom-ui-light` → `atom-host-silent` → `atom-service-discovery` | 宿主隔离实机与模拟应用服务发现直连验收（本地 `eucli-inst` 租约边界） |
-| `verify-all` | `verify-static` → `verify-unit` → `verify-ui-fast` → `atom-inst-testdata` → `atom-host-silent` → `atom-service-discovery` | 全量闭环：静态、单测、界面实机、测试数据端到端、真实静默宿主与服务发现直连（本地） |
+| `verify-unit` | `atom-test-scripts` → `atom-test-unit` → `atom-test-property` → `atom-test-rust` → `atom-test-secret-scan` → `atom-test-localinst` → `atom-test-testdata` | 构建脚本单测、前端单测与治理契约、TS 属性测试、双 Rust crate 测试（含 `proptest`）、密钥扫描原子单测、隔离底座与自检器单测、测试数据工具单测（云端 CI 与本地共享） |
+| `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 轻量界面直连档 + 固定种子 UI 状态机探索（仓内自隔离会话） |
+| `verify-fast` | `verify-static` → `atom-test-property` → `atom-ui-light` | 快速反馈：静态门禁、属性测试与轻量界面直连档 |
+| `verify-e2e` | `atom-ui-light` → `atom-host-silent` → `atom-service-discovery` | 宿主隔离实机与模拟应用服务发现直连验收（仓内自隔离会话） |
+| `verify-instances` | `atom-verify-isolation` → `verify-ui-fast` → `atom-inst-testdata` → `atom-host-silent` → `atom-service-discovery` | 真机实例全量验收（Windows 云端 CI 与本地共享） |
+| `verify-all` | `verify-static` → `verify-unit` → `verify-instances` | 全量闭环：静态、单测与真机实例全量验收 |
 
 在仓库根直接运行或通过 `eucli-run` 运行：
 

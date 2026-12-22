@@ -66,7 +66,16 @@ test('--list 输出仓根 eucli-run.json 声明的全部核心动作', () => {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
-  for (const required of ['verify-static', 'verify-unit', 'verify-fast', 'verify-all', 'ci-status', 'ci-watch']) {
+  for (const required of [
+    'verify-static',
+    'verify-unit',
+    'verify-fast',
+    'atom-verify-isolation',
+    'verify-instances',
+    'verify-all',
+    'ci-status',
+    'ci-watch',
+  ]) {
     assert.ok(names.includes(required), `缺少动作：${required}`)
   }
 })

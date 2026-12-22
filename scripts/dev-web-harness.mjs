@@ -2,10 +2,10 @@
 /**
  * 浏览器直连档的 Vite 开发服务托管入口。
  *
- * 由 `launch/eucli-inst-ui.toml` 作为受管进程拉起：
- *   - 端口来自 eucli-inst 租约（FAST_WINDOW_DEV_SERVER_PORT），不读也不改启动配置；
- *   - 依赖预构建缓存由 FAST_WINDOW_VITE_CACHE_DIR 指向租约临时目录；
- *   - FAST_WINDOW_BROWSER_DIRECT=1 时，vite.config.ts 才启用受控适配层与元数据端点。
+ * 支持 CLI 参数与环境变量（优先级 CLI > Env）：
+ *   - --port / FAST_WINDOW_DEV_SERVER_PORT：监听端口；
+ *   - --vite-cache-dir / FAST_WINDOW_VITE_CACHE_DIR：依赖预构建缓存隔离目录；
+ *   - FAST_WINDOW_BROWSER_DIRECT=1 时，vite.config.ts 启用受控适配层与元数据端点。
  *
  * 纯 Node ESM，只依赖仓内已安装的 Vite。
  */
@@ -23,6 +23,24 @@ class HarnessError extends Error {
   }
 }
 
+function parseCliArgs(argv) {
+  const out = {}
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i]
+    const readVal = (flag) => {
+      if (i + 1 >= argv.length) throw new HarnessError(`参数 ${flag} 缺少取值`)
+      i += 1
+      return argv[i]
+    }
+    if (token === '--port') out.port = readVal('--port')
+    else if (token.startsWith('--port=')) out.port = token.slice('--port='.length)
+    else if (token === '--vite-cache-dir') out.viteCacheDir = readVal('--vite-cache-dir')
+    else if (token.startsWith('--vite-cache-dir=')) out.viteCacheDir = token.slice('--vite-cache-dir='.length)
+    else throw new HarnessError(`未知参数：${token}`)
+  }
+  return out
+}
+
 function readPort(raw) {
   const port = Number(raw)
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -31,18 +49,20 @@ function readPort(raw) {
   return port
 }
 
-function requireEnv(name) {
-  const value = String(process.env[name] || '').trim()
-  if (!value) throw new HarnessError(`缺少环境变量 ${name}`)
+function readRequired(cliVal, envName) {
+  const value = cliVal !== undefined ? String(cliVal).trim() : String(process.env[envName] || '').trim()
+  if (!value) throw new HarnessError(`缺少配置（CLI 或环境变量 ${envName}）`)
   return value
 }
 
 async function main() {
+  const cli = parseCliArgs(process.argv.slice(2))
   if (process.env.FAST_WINDOW_BROWSER_DIRECT !== '1') {
     throw new HarnessError('FAST_WINDOW_BROWSER_DIRECT 必须为 1')
   }
-  const port = readPort(requireEnv('FAST_WINDOW_DEV_SERVER_PORT'))
-  requireEnv('FAST_WINDOW_VITE_CACHE_DIR')
+  const port = readPort(readRequired(cli.port, 'FAST_WINDOW_DEV_SERVER_PORT'))
+  const cacheDir = readRequired(cli.viteCacheDir, 'FAST_WINDOW_VITE_CACHE_DIR')
+  process.env.FAST_WINDOW_VITE_CACHE_DIR = cacheDir
 
   const server = await createServer({
     root: ROOT_DIR,

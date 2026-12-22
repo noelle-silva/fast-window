@@ -13,9 +13,30 @@ const DEV_CONSOLE_URL: &str = "index.html";
 /// WebView2 在同一个 user data folder 上只认一份浏览器参数：主窗口带着远程调试端口，
 /// 新窗口若共用目录却参数不同，环境创建会失败。因此这里给它独立的 data directory
 /// 与独立的调试端口，两边互不干扰。
+#[cfg(any(windows, test))]
+const DEV_CONSOLE_BASE_BROWSER_ARGS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+#[cfg(any(windows, test))]
+const DEFAULT_DEV_CONSOLE_CDP_PORT: u16 = 10066;
+
+#[cfg(any(windows, test))]
+fn format_dev_console_browser_args(explicit_port: Option<u16>, is_isolated: bool) -> String {
+    if let Some(port) = explicit_port {
+        return format!("{DEV_CONSOLE_BASE_BROWSER_ARGS} --remote-debugging-port={port}");
+    }
+    if is_isolated {
+        return DEV_CONSOLE_BASE_BROWSER_ARGS.to_string();
+    }
+    format!(
+        "{DEV_CONSOLE_BASE_BROWSER_ARGS} --remote-debugging-port={DEFAULT_DEV_CONSOLE_CDP_PORT}"
+    )
+}
+
 #[cfg(windows)]
-const DEV_CONSOLE_BROWSER_ARGS: &str =
-    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=10066";
+fn dev_console_browser_args() -> String {
+    let launch = crate::launch_config::current();
+    format_dev_console_browser_args(launch.dev_console_cdp_port(), launch.instance().is_some())
+}
 
 #[tauri::command]
 pub(crate) fn dev_console_open(app: AppHandle) -> Result<(), String> {
@@ -121,7 +142,7 @@ fn build_window(app: &AppHandle) -> Result<WebviewWindow, String> {
     #[cfg(windows)]
     let builder = if crate::dev_profile::is_dev_profile() {
         builder
-            .additional_browser_args(DEV_CONSOLE_BROWSER_ARGS)
+            .additional_browser_args(&dev_console_browser_args())
             .data_directory(dev_console_data_directory(app))
     } else {
         builder
@@ -162,4 +183,22 @@ fn dev_console_data_directory(app: &AppHandle) -> PathBuf {
         .app_data_dir()
         .map(|dir| dir.join("webview-dev-console"))
         .unwrap_or_else(|_| std::env::temp_dir().join("fast-window-dev-console-webview"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn isolated_instance_does_not_bind_hardcoded_cdp_port_10066() {
+        let isolated = format_dev_console_browser_args(None, true);
+        assert!(!isolated.contains("10066"));
+        assert!(!isolated.contains("--remote-debugging-port"));
+
+        let overridden = format_dev_console_browser_args(Some(20999), true);
+        assert!(overridden.contains("--remote-debugging-port=20999"));
+
+        let default_dev = format_dev_console_browser_args(None, false);
+        assert!(default_dev.contains("--remote-debugging-port=10066"));
+    }
 }

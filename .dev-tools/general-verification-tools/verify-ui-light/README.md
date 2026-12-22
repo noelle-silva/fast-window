@@ -2,7 +2,7 @@
 
 # verify-ui-light：轻量界面直连档
 
-在 `eucli-inst` 隔离租约内拉起 Vite 开发服务，用无头 Chromium/Edge 经原生 CDP 高频验证宿主现役界面链路。整条链路不启动桌面宿主、不写源码树、不占用宿主真实端口。
+在仓内 `localinst` 自隔离会话内拉起 Vite 开发服务，用无头 Chromium/Edge 经原生 CDP 高频验证宿主现役界面链路。整条链路不启动桌面宿主、不写源码树、不占用宿主真实端口。
 
 ## 入口
 
@@ -16,7 +16,6 @@ node .dev-tools/general-verification-tools/verify-ui-light/run.mjs
 
 - Node.js 22+（CDP 驱动使用 Node 内置 WebSocket，不引入第三方包）；
 - 已执行 `pnpm install`；
-- 宿主机 `eucli-inst-server` 已运行且 `eucli-inst ping` 可达；
 - 本机存在 Edge 或 Chrome。可用 `FAST_WINDOW_CDP_BROWSER`（或 `CHROME_PATH` / `EDGE_PATH`）显式指定浏览器可执行文件。
 
 ## 验证内容
@@ -25,15 +24,15 @@ node .dev-tools/general-verification-tools/verify-ui-light/run.mjs
 2. 分别搜索应用与快捷入口，检查主页不提供能力登记或消费入口；
 3. 设置页、外观面板、应用注册面板、应用商店依次可切换，无白屏；
 4. 全程 0 个 `console.error`、0 个未捕获 `pageerror`；
-5. 租约回收后 Vite 端口关闭、`eucli-inst` 活跃租约为 0、源码工作区 `git status` 前后一致。
+5. 会话回收后 Vite 端口关闭、哨兵主目录全空、源码工作区 `git status` 前后一致。
 
 ## 隔离机制
 
-- 清单 `launch/eucli-inst-ui.toml` 申请 `web` 端口并托管 `scripts/dev-web-harness.mjs`；
+- 由 `.dev-tools/common/localinst/` 分配动态回环端口与隔离会话，直接托管 `scripts/dev-web-harness.mjs`；
 - `FAST_WINDOW_BROWSER_DIRECT=1` 只在该开发服务进程内生效，`vite.config.ts` 据此把 `@tauri-apps/*` 别名到 `src/host/browserDirect/` 受控适配层，并注册只读元数据端点 `/__fast_window_dev_endpoint`；
-- Vite `cacheDir` 改道 `FAST_WINDOW_VITE_CACHE_DIR`（租约临时目录），绝不写入源码树；
-- 无头浏览器使用 `--remote-debugging-port=0` 与租约内的独立用户数据目录，端口由浏览器自选，不与宿主机既有调试端口冲突；
-- 外层运行前后比对 `git status --porcelain`，清单侧另有 `[protect] git_clean = true` 双重兜底。
+- Vite `cacheDir` 改道 `FAST_WINDOW_VITE_CACHE_DIR`（会话临时目录），绝不写入源码树；
+- 无头浏览器使用 `--remote-debugging-port=0` 与会话内的独立用户数据目录，端口由浏览器自选，不与宿主机既有调试端口冲突；
+- 运行前后自动校验 `git status --porcelain` 与哨兵用户主目录零越界写入。
 
 ## 输出与证据
 

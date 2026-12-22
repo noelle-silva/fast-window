@@ -4,13 +4,9 @@ use super::writable::ensure_writable_dir;
 use tauri::Manager;
 
 pub(crate) fn app_local_base_dir(app: &tauri::AppHandle) -> PathBuf {
-    // 优先级：启动配置 dataDir > FAST_WINDOW_DATA_DIR 环境变量 > 可写的程序本体目录 > 系统用户目录（MSI 只读目录兜底）。
+    // 优先级：CLI --data-dir > FAST_WINDOW_DATA_DIR 环境变量 > launch.local.json dataDir > 可写的程序本体目录 > 系统用户目录（MSI 只读目录兜底）。
     if let Some(p) = crate::launch_config::current().data_dir_override() {
         return p.to_path_buf();
-    }
-
-    if let Some(p) = crate::portable_base_dir_from_env() {
-        return p;
     }
 
     // 便携优先：exe 同目录（比 cwd 稳定）。但 MSI 默认装在 Program Files，不可写时退回到 AppData。

@@ -69,7 +69,7 @@ impl ControlServerManager {
         &self,
         app: &AppHandle,
         lifecycle: &Arc<AppLifecycleManager>,
-    ) {
+    ) -> Result<(), String> {
         let resolved = resolve_config(app);
         self.sync_token(resolved.token.clone());
 
@@ -79,13 +79,13 @@ impl ControlServerManager {
                 running.stop();
             }
             guard.last_error = resolved.warning;
-            return;
+            return Ok(());
         }
 
         if let Some(existing) = guard.running.as_ref() {
             if existing.port() == resolved.port {
                 guard.last_error = resolved.warning;
-                return;
+                return Ok(());
             }
         }
 
@@ -102,10 +102,15 @@ impl ControlServerManager {
             Ok(running) => {
                 guard.running = Some(running);
                 guard.last_error = resolved.warning;
+                Ok(())
             }
             Err(error) => {
                 eprintln!("[cli-control] {error}");
-                guard.last_error = Some(error);
+                guard.last_error = Some(error.clone());
+                if resolved.pinned_by_launch_config {
+                    return Err(format!("FAST_WINDOW_CONTROL_PORT_IN_USE: {error}"));
+                }
+                Ok(())
             }
         }
     }
@@ -141,9 +146,12 @@ impl ControlServerManager {
     }
 }
 
-pub(crate) fn initialize_on_startup(app: &AppHandle, lifecycle: &Arc<AppLifecycleManager>) {
+pub(crate) fn initialize_on_startup(
+    app: &AppHandle,
+    lifecycle: &Arc<AppLifecycleManager>,
+) -> Result<(), String> {
     let manager = app.state::<Arc<ControlServerManager>>().inner().clone();
-    manager.apply_current_config(app, lifecycle);
+    manager.apply_current_config(app, lifecycle)
 }
 
 pub(crate) fn current_status_view(app: &AppHandle) -> CliControlStatusView {
@@ -164,7 +172,7 @@ pub(crate) fn cli_control_set_enabled(
     save_enabled(&app, enabled)?;
     let manager = app.state::<Arc<ControlServerManager>>().inner().clone();
     let lifecycle = app.state::<Arc<AppLifecycleManager>>().inner().clone();
-    manager.apply_current_config(&app, &lifecycle);
+    let _ = manager.apply_current_config(&app, &lifecycle);
     Ok(manager.status_view(&app))
 }
 
@@ -176,7 +184,7 @@ pub(crate) fn cli_control_set_port(
     save_port(&app, port)?;
     let manager = app.state::<Arc<ControlServerManager>>().inner().clone();
     let lifecycle = app.state::<Arc<AppLifecycleManager>>().inner().clone();
-    manager.apply_current_config(&app, &lifecycle);
+    let _ = manager.apply_current_config(&app, &lifecycle);
     Ok(manager.status_view(&app))
 }
 

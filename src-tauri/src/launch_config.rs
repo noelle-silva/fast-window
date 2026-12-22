@@ -1,7 +1,7 @@
-//! 启动配置：程序本体旁边可选的 `launch.local.json`。
+//! 启动配置：支持命令行参数、环境变量与程序本体旁可选的 `launch.local.json`。
 //!
-//! 有这个文件就按里面的实例名、数据目录与端口启动；没有就按默认方式启动。
-//! 读取只看程序本体所在目录，与从哪个工作目录启动无关。
+//! 优先级严格为：`CLI > Env > launch.local.json > 默认值`。
+//! 任何显式传入的非法值一律当场报错拒绝启动，不静默回落默认值。
 
 use std::fs;
 use std::io::ErrorKind;
@@ -12,6 +12,12 @@ use serde::Deserialize;
 
 pub(crate) const LAUNCH_CONFIG_FILE: &str = "launch.local.json";
 pub(crate) const WEBVIEW2_USER_DATA_FOLDER_ENV: &str = "WEBVIEW2_USER_DATA_FOLDER";
+pub(crate) const ENV_INSTANCE: &str = "FAST_WINDOW_INSTANCE";
+pub(crate) const ENV_DATA_DIR: &str = "FAST_WINDOW_DATA_DIR";
+pub(crate) const ENV_DEV_CONSOLE_PORT: &str = "FAST_WINDOW_DEV_CONSOLE_PORT";
+pub(crate) const ENV_CONTROL_PORT: &str = "FAST_WINDOW_CONTROL_PORT";
+pub(crate) const ENV_CDP_PORT: &str = "FAST_WINDOW_CDP_PORT";
+pub(crate) const ENV_DEV_CONSOLE_CDP_PORT: &str = "FAST_WINDOW_DEV_CONSOLE_CDP_PORT";
 
 /// 可用端口下限：与 Dev 控制台对宿主配置的口径一致，特权端口不参与分配。
 pub(crate) const MIN_USABLE_PORT: u16 = 1024;
@@ -23,11 +29,12 @@ struct LaunchConfigFile {
     data_dir: Option<String>,
     /// 只在开发期给前端开发服务器用；程序本体只校验它。
     dev_server_port: Option<u16>,
-    /// Dev 控制台（本地脚本入口）的端口。
-    ///
-    /// 写在这里代表「这个分支就该用这个号」：多开时由 eucli-cf 在开分支那一刻分配，
-    /// 优先级高于宿主自己的配置，面板据此只读展示。
+    /// 命令行控制服务（Dev 控制台）的端口。
     dev_console_port: Option<u16>,
+    /// 可选：主窗口 WebView2 远程调试端口（通过 Host API 直接注入，兼容提权环境）。
+    cdp_port: Option<u16>,
+    /// 可选：Dev 控制台独立 WebView2 调试端口。
+    dev_console_cdp_port: Option<u16>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -35,6 +42,17 @@ pub(crate) struct LaunchConfig {
     instance: Option<String>,
     data_dir: Option<PathBuf>,
     dev_console_port: Option<u16>,
+    cdp_port: Option<u16>,
+    dev_console_cdp_port: Option<u16>,
+}
+
+#[derive(Debug, Default)]
+struct CliOverrides {
+    instance: Option<String>,
+    data_dir: Option<PathBuf>,
+    dev_console_port: Option<u16>,
+    cdp_port: Option<u16>,
+    dev_console_cdp_port: Option<u16>,
 }
 
 static CURRENT: OnceLock<LaunchConfig> = OnceLock::new();
@@ -59,10 +77,12 @@ pub(crate) fn prepared_webview_data_dir() -> Option<&'static Path> {
     WEBVIEW_DATA_DIR.get().and_then(|dir| dir.as_deref())
 }
 
-/// 读取本体旁边的启动配置，整个进程只读一次。
+/// 解析启动配置（CLI > Env > launch.local.json > 默认值），整个进程只读一次。
 pub(crate) fn init() -> Result<&'static LaunchConfig, String> {
     let exe_dir = current_exe_dir()?;
-    let config = load_from_dir(&exe_dir)?;
+    let file_cfg = load_from_dir(&exe_dir)?;
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let config = resolve_from(file_cfg, |key| std::env::var(key).ok(), &args)?;
     Ok(CURRENT.get_or_init(|| config))
 }
 
@@ -72,6 +92,8 @@ pub(crate) fn current() -> &'static LaunchConfig {
         instance: None,
         data_dir: None,
         dev_console_port: None,
+        cdp_port: None,
+        dev_console_cdp_port: None,
     };
     CURRENT.get().unwrap_or(&EMPTY)
 }
@@ -85,20 +107,27 @@ impl LaunchConfig {
         self.data_dir.as_deref()
     }
 
-    /// 启动文件指定的 Dev 控制台端口；没写就是 None，由宿主配置与默认值接手。
+    /// 显式指定的控制服务端口（CLI > Env > launch.local.json）；没写就是 None，由宿主配置与默认值接手。
     pub(crate) fn dev_console_port(&self) -> Option<u16> {
         self.dev_console_port
     }
 
+    /// 显式指定的主窗口 WebView2 CDP 端口。
+    pub(crate) fn cdp_port(&self) -> Option<u16> {
+        self.cdp_port
+    }
+
+    /// 显式指定的 Dev 控制台 WebView2 CDP 端口。
+    pub(crate) fn dev_console_cdp_port(&self) -> Option<u16> {
+        self.dev_console_cdp_port
+    }
+
     /// 推算不依赖 Tauri AppHandle 的便携根目录：
-    /// `launch.local.json` 的 `dataDir` > `FAST_WINDOW_DATA_DIR` 环境变量 > 可写的程序本体目录。
+    /// `data_dir_override`（CLI > Env > `launch.local.json`）> 可写的程序本体目录。
     /// 当 MSI 装在只读目录（如 Program Files）且未指定覆盖路径时返回 None，由调用方退回系统目录。
     pub(crate) fn portable_base_dir(&self) -> Option<PathBuf> {
         if let Some(dir) = self.data_dir_override() {
             return Some(dir.to_path_buf());
-        }
-        if let Some(dir) = crate::portable_base_dir_from_env() {
-            return Some(dir);
         }
         if let Ok(exe_dir) = current_exe_dir() {
             if crate::is_dir_writable(&exe_dir) {
@@ -146,6 +175,111 @@ fn load_from_dir(dir: &Path) -> Result<LaunchConfig, String> {
     parse(&text).map_err(|error| format!("启动配置 {} 不合法: {error}", path.display()))
 }
 
+fn resolve_from<F>(
+    file_cfg: LaunchConfig,
+    env_lookup: F,
+    cli_args: &[String],
+) -> Result<LaunchConfig, String>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    let env_instance = match env_lookup(ENV_INSTANCE) {
+        Some(raw) if !raw.trim().is_empty() => Some(validate_instance(&raw, ENV_INSTANCE)?),
+        _ => None,
+    };
+    let env_data_dir = match env_lookup(ENV_DATA_DIR) {
+        Some(raw) if !raw.trim().is_empty() => Some(validate_data_dir(&raw, ENV_DATA_DIR)?),
+        _ => None,
+    };
+    let env_dev_console_port = match env_lookup(ENV_DEV_CONSOLE_PORT) {
+        Some(raw) if !raw.trim().is_empty() => {
+            Some(parse_usable_port_str(&raw, ENV_DEV_CONSOLE_PORT)?)
+        }
+        _ => match env_lookup(ENV_CONTROL_PORT) {
+            Some(raw) if !raw.trim().is_empty() => {
+                Some(parse_usable_port_str(&raw, ENV_CONTROL_PORT)?)
+            }
+            _ => None,
+        },
+    };
+    let env_cdp_port = match env_lookup(ENV_CDP_PORT) {
+        Some(raw) if !raw.trim().is_empty() => Some(parse_usable_port_str(&raw, ENV_CDP_PORT)?),
+        _ => None,
+    };
+    let env_dev_console_cdp_port = match env_lookup(ENV_DEV_CONSOLE_CDP_PORT) {
+        Some(raw) if !raw.trim().is_empty() => {
+            Some(parse_usable_port_str(&raw, ENV_DEV_CONSOLE_CDP_PORT)?)
+        }
+        _ => None,
+    };
+
+    let cli = parse_cli_overrides(cli_args)?;
+
+    Ok(LaunchConfig {
+        instance: cli.instance.or(env_instance).or(file_cfg.instance),
+        data_dir: cli.data_dir.or(env_data_dir).or(file_cfg.data_dir),
+        dev_console_port: cli
+            .dev_console_port
+            .or(env_dev_console_port)
+            .or(file_cfg.dev_console_port),
+        cdp_port: cli.cdp_port.or(env_cdp_port).or(file_cfg.cdp_port),
+        dev_console_cdp_port: cli
+            .dev_console_cdp_port
+            .or(env_dev_console_cdp_port)
+            .or(file_cfg.dev_console_cdp_port),
+    })
+}
+
+fn parse_cli_overrides(args: &[String]) -> Result<CliOverrides, String> {
+    let mut out = CliOverrides::default();
+    let mut i = 0;
+    while i < args.len() {
+        let token = args[i].as_str();
+        if let Some(raw) = token.strip_prefix("--instance=") {
+            out.instance = Some(validate_instance(raw, "--instance")?);
+        } else if token == "--instance" {
+            let raw = next_cli_value(args, &mut i, "--instance")?;
+            out.instance = Some(validate_instance(raw, "--instance")?);
+        } else if let Some(raw) = token.strip_prefix("--data-dir=") {
+            out.data_dir = Some(validate_data_dir(raw, "--data-dir")?);
+        } else if token == "--data-dir" {
+            let raw = next_cli_value(args, &mut i, "--data-dir")?;
+            out.data_dir = Some(validate_data_dir(raw, "--data-dir")?);
+        } else if let Some(raw) = token.strip_prefix("--dev-console-port=") {
+            out.dev_console_port = Some(parse_usable_port_str(raw, "--dev-console-port")?);
+        } else if token == "--dev-console-port" {
+            let raw = next_cli_value(args, &mut i, "--dev-console-port")?;
+            out.dev_console_port = Some(parse_usable_port_str(raw, "--dev-console-port")?);
+        } else if let Some(raw) = token.strip_prefix("--control-port=") {
+            out.dev_console_port = Some(parse_usable_port_str(raw, "--control-port")?);
+        } else if token == "--control-port" {
+            let raw = next_cli_value(args, &mut i, "--control-port")?;
+            out.dev_console_port = Some(parse_usable_port_str(raw, "--control-port")?);
+        } else if let Some(raw) = token.strip_prefix("--cdp-port=") {
+            out.cdp_port = Some(parse_usable_port_str(raw, "--cdp-port")?);
+        } else if token == "--cdp-port" {
+            let raw = next_cli_value(args, &mut i, "--cdp-port")?;
+            out.cdp_port = Some(parse_usable_port_str(raw, "--cdp-port")?);
+        } else if let Some(raw) = token.strip_prefix("--dev-console-cdp-port=") {
+            out.dev_console_cdp_port = Some(parse_usable_port_str(raw, "--dev-console-cdp-port")?);
+        } else if token == "--dev-console-cdp-port" {
+            let raw = next_cli_value(args, &mut i, "--dev-console-cdp-port")?;
+            out.dev_console_cdp_port = Some(parse_usable_port_str(raw, "--dev-console-cdp-port")?);
+        }
+        i += 1;
+    }
+    Ok(out)
+}
+
+fn next_cli_value<'a>(args: &'a [String], index: &mut usize, flag: &str) -> Result<&'a str, String> {
+    let next = *index + 1;
+    if next >= args.len() {
+        return Err(format!("参数 {flag} 缺少取值"));
+    }
+    *index = next;
+    Ok(args[next].as_str())
+}
+
 fn parse(text: &str) -> Result<LaunchConfig, String> {
     let clean = text.strip_prefix('\u{feff}').unwrap_or(text);
     let file: LaunchConfigFile = serde_json::from_str(clean).map_err(|error| error.to_string())?;
@@ -154,40 +288,64 @@ fn parse(text: &str) -> Result<LaunchConfig, String> {
     }
     let instance = match file.instance {
         None => None,
-        Some(raw) => {
-            let value = raw.trim();
-            if !is_valid_instance(value) {
-                return Err(format!(
-                    "instance {raw:?} 不合法：只能以字母或数字开头，且只含字母、数字、点、下划线、连字符"
-                ));
-            }
-            Some(value.to_string())
-        }
+        Some(raw) => Some(validate_instance(&raw, "instance")?),
     };
     let data_dir = match file.data_dir {
         None => None,
-        Some(raw) => {
-            let trimmed = raw.trim();
-            let path = PathBuf::from(trimmed);
-            if trimmed.is_empty() || !path.is_absolute() {
-                return Err(format!("dataDir {raw:?} 必须是绝对路径"));
-            }
-            Some(path)
-        }
+        Some(raw) => Some(validate_data_dir(&raw, "dataDir")?),
     };
-    // 端口写错就当场拒绝启动：悄悄回落默认值，等于让「这个分支用哪个号」变成一句空话。
     if let Some(port) = file.dev_console_port {
-        if port < MIN_USABLE_PORT {
-            return Err(format!(
-                "devConsolePort {port} 不合法：必须在 {MIN_USABLE_PORT}-65535 之间"
-            ));
-        }
+        validate_usable_port(port, "devConsolePort")?;
+    }
+    if let Some(port) = file.cdp_port {
+        validate_usable_port(port, "cdpPort")?;
+    }
+    if let Some(port) = file.dev_console_cdp_port {
+        validate_usable_port(port, "devConsoleCdpPort")?;
     }
     Ok(LaunchConfig {
         instance,
         data_dir,
         dev_console_port: file.dev_console_port,
+        cdp_port: file.cdp_port,
+        dev_console_cdp_port: file.dev_console_cdp_port,
     })
+}
+
+fn validate_instance(raw: &str, label: &str) -> Result<String, String> {
+    let value = raw.trim();
+    if !is_valid_instance(value) {
+        return Err(format!(
+            "{label} {raw:?} 不合法：只能以字母或数字开头，且只含字母、数字、点、下划线、连字符"
+        ));
+    }
+    Ok(value.to_string())
+}
+
+fn validate_data_dir(raw: &str, label: &str) -> Result<PathBuf, String> {
+    let trimmed = raw.trim();
+    let path = PathBuf::from(trimmed);
+    if trimmed.is_empty() || !path.is_absolute() {
+        return Err(format!("{label} {raw:?} 必须是绝对路径"));
+    }
+    Ok(path)
+}
+
+fn validate_usable_port(port: u16, label: &str) -> Result<u16, String> {
+    if port < MIN_USABLE_PORT {
+        return Err(format!(
+            "{label} {port} 不合法：必须在 {MIN_USABLE_PORT}-65535 之间"
+        ));
+    }
+    Ok(port)
+}
+
+fn parse_usable_port_str(raw: &str, label: &str) -> Result<u16, String> {
+    let port = raw
+        .trim()
+        .parse::<u16>()
+        .map_err(|_| format!("{label} {raw:?} 不合法：必须在 {MIN_USABLE_PORT}-65535 之间"))?;
+    validate_usable_port(port, label)
 }
 
 fn is_valid_instance(value: &str) -> bool {
@@ -203,6 +361,14 @@ fn is_valid_instance(value: &str) -> bool {
 mod tests {
     use super::*;
 
+    fn sample_abs_path(leaf: &str) -> String {
+        if cfg!(windows) {
+            format!(r"C:\dev-data\{leaf}")
+        } else {
+            format!("/dev-data/{leaf}")
+        }
+    }
+
     #[test]
     fn missing_file_means_default_launch() {
         let dir = std::env::temp_dir().join("fast-window-launch-config-missing");
@@ -211,6 +377,8 @@ mod tests {
         assert_eq!(config.instance(), None);
         assert_eq!(config.data_dir_override(), None);
         assert_eq!(config.dev_console_port(), None);
+        assert_eq!(config.cdp_port(), None);
+        assert_eq!(config.dev_console_cdp_port(), None);
     }
 
     #[test]
@@ -223,7 +391,6 @@ mod tests {
 
     #[test]
     fn parses_dev_console_port() {
-        // 这一项由 eucli-cf 开分支时分配，代表「这个分支的 Dev 控制台用哪个号」。
         let config = parse(
             r#"{ "instance": "192-multi", "devServerPort": 20001, "devConsolePort": 20002 }"#,
         )
@@ -242,7 +409,6 @@ mod tests {
 
     #[test]
     fn rejects_unusable_dev_console_port_rather_than_falling_back() {
-        // 特权端口与 0 都拒绝启动：回落默认值会让「分支用哪个号」变成空话。
         for text in [
             r#"{ "devConsolePort": 0 }"#,
             r#"{ "devConsolePort": 80 }"#,
@@ -257,14 +423,10 @@ mod tests {
 
     #[test]
     fn absolute_data_dir_is_used() {
-        let dir = if cfg!(windows) {
-            r"C:\dev-data\192-multi"
-        } else {
-            "/dev-data/192-multi"
-        };
+        let dir = sample_abs_path("192-multi");
         let text = serde_json::json!({ "dataDir": dir }).to_string();
         let config = parse(&text).unwrap();
-        assert_eq!(config.data_dir_override(), Some(Path::new(dir)));
+        assert_eq!(config.data_dir_override(), Some(Path::new(&dir)));
     }
 
     #[test]
@@ -275,8 +437,98 @@ mod tests {
         assert!(parse(r#"{ "dataDir": "relative/path" }"#).is_err());
         assert!(parse(r#"{ "dataDir": "   " }"#).is_err());
         assert!(parse(r#"{ "devServerPort": 0 }"#).is_err());
+        assert!(parse(r#"{ "devConsoleCdpPort": 80 }"#).is_err());
         assert!(parse(r#"{ "unknown": 1 }"#).is_err());
         assert!(parse("not json").is_err());
+    }
+
+    #[test]
+    fn precedence_is_cli_over_env_over_launch_file() {
+        let file_dir = sample_abs_path("file-host");
+        let env_dir = sample_abs_path("env-host");
+        let cli_dir = sample_abs_path("cli-host");
+
+        let file_cfg = parse(
+            &serde_json::json!({
+                "instance": "from-file",
+                "dataDir": file_dir,
+                "devConsolePort": 21001,
+                "cdpPort": 21051,
+                "devConsoleCdpPort": 21101,
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let env_map = |key: &str| match key {
+            ENV_INSTANCE => Some("from-env".to_string()),
+            ENV_DATA_DIR => Some(env_dir.clone()),
+            ENV_DEV_CONSOLE_PORT => Some("21002".to_string()),
+            ENV_CDP_PORT => Some("21052".to_string()),
+            ENV_DEV_CONSOLE_CDP_PORT => Some("21102".to_string()),
+            _ => None,
+        };
+
+        let env_wins = resolve_from(
+            LaunchConfig {
+                instance: file_cfg.instance.clone(),
+                data_dir: file_cfg.data_dir.clone(),
+                dev_console_port: file_cfg.dev_console_port,
+                cdp_port: file_cfg.cdp_port,
+                dev_console_cdp_port: file_cfg.dev_console_cdp_port,
+            },
+            env_map,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(env_wins.instance(), Some("from-env"));
+        assert_eq!(env_wins.data_dir_override(), Some(Path::new(&env_dir)));
+        assert_eq!(env_wins.dev_console_port(), Some(21002));
+        assert_eq!(env_wins.cdp_port(), Some(21052));
+        assert_eq!(env_wins.dev_console_cdp_port(), Some(21102));
+
+        let cli_wins = resolve_from(
+            file_cfg,
+            env_map,
+            &[
+                "--instance".to_string(),
+                "from-cli".to_string(),
+                format!("--data-dir={cli_dir}"),
+                "--control-port".to_string(),
+                "21003".to_string(),
+                "--cdp-port".to_string(),
+                "21053".to_string(),
+                "--dev-console-cdp-port=21103".to_string(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(cli_wins.instance(), Some("from-cli"));
+        assert_eq!(cli_wins.data_dir_override(), Some(Path::new(&cli_dir)));
+        assert_eq!(cli_wins.dev_console_port(), Some(21003));
+        assert_eq!(cli_wins.cdp_port(), Some(21053));
+        assert_eq!(cli_wins.dev_console_cdp_port(), Some(21103));
+    }
+
+    #[test]
+    fn rejects_invalid_cli_and_env_overrides() {
+        assert!(resolve_from(
+            LaunchConfig::default(),
+            |_| None,
+            &["--dev-console-port".to_string(), "80".to_string()],
+        )
+        .is_err());
+        assert!(resolve_from(
+            LaunchConfig::default(),
+            |_| None,
+            &["--data-dir".to_string()],
+        )
+        .is_err());
+        assert!(resolve_from(
+            LaunchConfig::default(),
+            |k| (k == ENV_CONTROL_PORT).then(|| "0".to_string()),
+            &[],
+        )
+        .is_err());
     }
 
     #[test]
@@ -300,6 +552,8 @@ mod tests {
             instance: None,
             data_dir: Some(root.clone()),
             dev_console_port: None,
+            cdp_port: None,
+            dev_console_cdp_port: None,
         };
         let prepared = config.prepare_webview_data_dir().unwrap();
         assert_eq!(prepared, Some(root.join("webview2")));
@@ -417,8 +671,15 @@ mod property_tests {
         #[test]
         fn unknown_fields_are_rejected(field in "[A-Za-z][A-Za-z0-9]{0,16}") {
             prop_assume!(
-                !["instance", "dataDir", "devServerPort", "devConsolePort"]
-                    .contains(&field.as_str())
+                ![
+                    "instance",
+                    "dataDir",
+                    "devServerPort",
+                    "devConsolePort",
+                    "cdpPort",
+                    "devConsoleCdpPort"
+                ]
+                .contains(&field.as_str())
             );
             let mut object = serde_json::Map::new();
             object.insert(field, serde_json::json!(1));
