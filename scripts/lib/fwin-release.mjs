@@ -12,7 +12,11 @@ export const CLI_BIN_NAME = 'fwin'
 export const CLI_RELEASE_ID = 'fwin'
 export const CLI_DISPLAY_NAME = 'FastWindow CLI'
 export const CLI_RELEASE_DESCRIPTION = 'Command-line control client for Fast Window'
-export const CLI_RELEASE_TARGET = 'eucli-cli'
+export const CLI_RELEASE_REPO = 'noelle-silva/fast-window'
+export const CLI_TAG_TEMPLATE = '{id}-v{version}'
+export const CLI_INDEX_REPO = 'noelle-silva/eucli-cli-release'
+export const CLI_INDEX_BRANCH = 'main'
+export const CLI_INDEX_FILE = 'catalog.json'
 
 export function cliProjectDir() {
   return path.join(rootDir, CLI_DIR_NAME)

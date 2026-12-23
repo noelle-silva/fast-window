@@ -9,9 +9,13 @@ import { inflateRawSync } from 'node:zlib'
 import {
   CLI_BIN_NAME,
   CLI_DIR_NAME,
+  CLI_INDEX_BRANCH,
+  CLI_INDEX_FILE,
+  CLI_INDEX_REPO,
   CLI_RELEASE_DESCRIPTION,
   CLI_RELEASE_ID,
-  CLI_RELEASE_TARGET,
+  CLI_RELEASE_REPO,
+  CLI_TAG_TEMPLATE,
   cliManifestPath,
   readManifestVersion,
   releaseBinaryPath,
@@ -19,8 +23,11 @@ import {
 } from '../lib/fwin-release.mjs'
 import { buildChecksumText, buildSingleFileZip, packReleaseAssets } from '../lib/fwin-pack.mjs'
 import {
+  EUCLI_RELEASE_VERSION_ARGS,
   assertEntryTemplateComplete,
   buildEntryTemplate,
+  buildEucliReleaseArgs,
+  fwinReleaseUsage,
   parseFwinReleaseArgs,
 } from '../release-fwin.mjs'
 import { rootDir } from '../lib/host-support.mjs'
@@ -55,7 +62,11 @@ test('清单路径、二进制名与发布身份已统一为 FastWindow CLI / fw
   assert.equal(CLI_DIR_NAME, 'fastwindow-cli')
   assert.equal(CLI_BIN_NAME, 'fwin')
   assert.equal(CLI_RELEASE_ID, 'fwin')
-  assert.equal(CLI_RELEASE_TARGET, 'eucli-cli')
+  assert.equal(CLI_RELEASE_REPO, 'noelle-silva/fast-window')
+  assert.equal(CLI_TAG_TEMPLATE, '{id}-v{version}')
+  assert.equal(CLI_INDEX_REPO, 'noelle-silva/eucli-cli-release')
+  assert.equal(CLI_INDEX_BRANCH, 'main')
+  assert.equal(CLI_INDEX_FILE, 'catalog.json')
   assert.ok(cliManifestPath().endsWith(path.join('fastwindow-cli', 'Cargo.toml')))
 })
 
@@ -147,4 +158,73 @@ test('参数解析默认不 dry-run 且拒绝未知参数', () => {
   assert.ok(opts.outDir.endsWith('.fwin-release'))
 
   assert.throws(() => parseFwinReleaseArgs(['node', 'script', '--nope'], 'cmd'), /未知参数/)
+})
+
+test('eucli-release 可用性探测与用法提示使用无状态 --version 检查', () => {
+  assert.deepEqual(EUCLI_RELEASE_VERSION_ARGS, ['--version'])
+  const usage = fwinReleaseUsage()
+  assert.match(usage, /eucli-release --version/)
+  assert.doesNotMatch(usage, /target list/)
+})
+
+test('eucli-release 调用参数采用完整无状态参数集（不含 --target）', () => {
+  const baseArgs = buildEucliReleaseArgs({
+    version: '0.2.0',
+    entryPath: '/tmp/entry.json',
+    assets: ['/tmp/fwin.exe', '/tmp/fwin-v0.2.0-win32-x64.zip', '/tmp/SHA256SUMS.txt'],
+  })
+  assert.equal(baseArgs.includes('--target'), false)
+  assert.deepEqual(baseArgs, [
+    'publish',
+    '--release-repo',
+    'noelle-silva/fast-window',
+    '--tag-template',
+    '{id}-v{version}',
+    '--id',
+    'fwin',
+    '--version',
+    '0.2.0',
+    '--name',
+    'FastWindow CLI v0.2.0',
+    '--description',
+    CLI_RELEASE_DESCRIPTION,
+    '--entry',
+    '/tmp/entry.json',
+    '--asset',
+    '/tmp/fwin.exe',
+    '--asset',
+    '/tmp/fwin-v0.2.0-win32-x64.zip',
+    '--asset',
+    '/tmp/SHA256SUMS.txt',
+    '--index-repo',
+    'noelle-silva/eucli-cli-release',
+    '--index-branch',
+    'main',
+    '--index-mode',
+    'aggregate-array',
+    '--index-file',
+    'catalog.json',
+    '--array-field',
+    'tools',
+    '--id-field',
+    'id',
+    '--version-field',
+    'version',
+    '--sort-by',
+    'id',
+    '--timestamp-field',
+    'generatedAt',
+    '--require-existing-index',
+    '--history-field',
+    'versions',
+  ])
+
+  const flagArgs = buildEucliReleaseArgs({
+    version: '0.2.0',
+    entryPath: '/tmp/entry.json',
+    assets: ['/tmp/fwin.exe'],
+    dryRun: true,
+    force: true,
+  })
+  assert.deepEqual(flagArgs.slice(-2), ['--dry-run', '--force'])
 })

@@ -6,9 +6,13 @@ import { fileURLToPath } from 'node:url'
 import { rootDir, run, scriptArgs } from './lib/host-support.mjs'
 import {
   CLI_DISPLAY_NAME,
+  CLI_INDEX_BRANCH,
+  CLI_INDEX_FILE,
+  CLI_INDEX_REPO,
   CLI_RELEASE_DESCRIPTION,
   CLI_RELEASE_ID,
-  CLI_RELEASE_TARGET,
+  CLI_RELEASE_REPO,
+  CLI_TAG_TEMPLATE,
   buildReleaseBinary,
   readManifestVersion,
   releaseBinaryPath,
@@ -34,7 +38,7 @@ export function fwinReleaseUsage(commandName = 'node scripts/release-fwin.mjs') 
     '  -h, --help  显示本说明',
     '',
     'Prerequisite:',
-    `  eucli-release 可用，且 target ${CLI_RELEASE_TARGET} 已配置（eucli-release target list）`,
+    '  eucli-release 可用（eucli-release --version）',
   ].join('\n')
 }
 
@@ -102,9 +106,58 @@ async function writeEntryTemplate(outDir) {
   return entryPath
 }
 
+export const EUCLI_RELEASE_VERSION_ARGS = ['--version']
+
+export function buildEucliReleaseArgs({ version, entryPath, assets, dryRun = false, force = false }) {
+  const args = [
+    'publish',
+    '--release-repo',
+    CLI_RELEASE_REPO,
+    '--tag-template',
+    CLI_TAG_TEMPLATE,
+    '--id',
+    CLI_RELEASE_ID,
+    '--version',
+    version,
+    '--name',
+    `${CLI_DISPLAY_NAME} v${version}`,
+    '--description',
+    CLI_RELEASE_DESCRIPTION,
+    '--entry',
+    entryPath,
+  ]
+  for (const asset of assets) args.push('--asset', asset)
+  args.push(
+    '--index-repo',
+    CLI_INDEX_REPO,
+    '--index-branch',
+    CLI_INDEX_BRANCH,
+    '--index-mode',
+    'aggregate-array',
+    '--index-file',
+    CLI_INDEX_FILE,
+    '--array-field',
+    'tools',
+    '--id-field',
+    'id',
+    '--version-field',
+    'version',
+    '--sort-by',
+    'id',
+    '--timestamp-field',
+    'generatedAt',
+    '--require-existing-index',
+    '--history-field',
+    'versions',
+  )
+  if (dryRun) args.push('--dry-run')
+  if (force) args.push('--force')
+  return args
+}
+
 async function eucliReleaseAvailable() {
   try {
-    await run('eucli-release', ['target', 'list'], rootDir, { stdio: 'ignore' })
+    await run('eucli-release', EUCLI_RELEASE_VERSION_ARGS, rootDir, { stdio: 'ignore' })
     return true
   } catch {
     return false
@@ -138,25 +191,18 @@ export async function releaseFwin(argv, commandName) {
 
   if (!(await eucliReleaseAvailable())) {
     throw new Error(
-      `未找到可用的 eucli-release（或 target ${CLI_RELEASE_TARGET} 未配置）。` +
-        `发布需要它上传资产并维护索引，请先确认 eucli-release target list。产物留在 ${opts.outDir}`
+      `未找到可用的 eucli-release。` +
+        `发布需要它上传资产并维护索引，请先确认 eucli-release --version。产物留在 ${opts.outDir}`
     )
   }
 
-  const args = [
-    '--target',
-    CLI_RELEASE_TARGET,
-    'publish',
-    '--id',
-    CLI_RELEASE_ID,
-    '--version',
+  const args = buildEucliReleaseArgs({
     version,
-    '--entry',
     entryPath,
-  ]
-  for (const asset of assets) args.push('--asset', asset)
-  if (opts.dryRun) args.push('--dry-run')
-  if (opts.force) args.push('--force')
+    assets,
+    dryRun: opts.dryRun,
+    force: opts.force,
+  })
 
   await run('eucli-release', args, rootDir)
 
