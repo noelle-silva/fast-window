@@ -35,9 +35,7 @@ mod core;
 mod data_dir_lock;
 mod dev_console;
 mod dev_profile;
-mod dev_terminal;
 mod host_actions;
-mod host_dev_actions;
 mod host_dialog;
 mod host_lifecycle;
 mod host_primitives;
@@ -2625,7 +2623,6 @@ fn main() {
         dev_console::dev_console_server_status,
         dev_console::dev_console_port_get,
         dev_console::dev_console_port_set,
-        host_dev_actions::host_dev_run_terminal_command,
         app_registry::app_registry_load,
         app_registry::app_registry_save,
         app_registry::app_registry_add,

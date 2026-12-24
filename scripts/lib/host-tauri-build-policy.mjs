@@ -56,9 +56,7 @@ export function assertHostTauriBuildAllowed(args, env = process.env) {
     '  pnpm run host:build:msi -- --bump patch',
     '  pnpm run host:build:msi -- --version 1.7.1',
     '',
-    '发布到下载仓库请使用：',
-    '  pnpm run host:publish -- --bump patch',
-    '  pnpm run host:publish -- --version 1.7.1',
+    '发布宿主正式版请触发 GitHub Actions 工作流 .github/workflows/release-host.yml。',
     '',
     '原因：宿主 MSI 必须走统一版本声明、产物命名、hash 校验与发布清单机制。',
   ].join('\n'))

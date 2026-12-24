@@ -1,7 +1,7 @@
 import path from 'node:path'
 import process from 'node:process'
 import { rootDir, scriptArgs } from './lib/host-support.mjs'
-import { buildHostMsiPackage, defaultHostPublishOptions } from './lib/host-publishing.mjs'
+import { buildHostMsiPackage, defaultHostBuildOptions } from './lib/host-build.mjs'
 import { consumeHostVersionArg, hostVersionUsageLines } from './lib/host-versioning.mjs'
 
 function usage() {
@@ -21,7 +21,7 @@ function usage() {
 }
 
 function parseArgs(argv) {
-  const out = { ...defaultHostPublishOptions() }
+  const out = { ...defaultHostBuildOptions() }
   const args = scriptArgs(argv)
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]

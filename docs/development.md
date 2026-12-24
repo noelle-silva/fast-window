@@ -24,9 +24,11 @@ pnpm run tauri -- dev # 桌面宿主（Tauri Dev，推荐）
 ## 构建
 
 ```bash
-pnpm run build              # 仅前端产物
-pnpm run tauri -- build     # 桌面安装包 / 可执行文件
+pnpm run build                              # 仅前端产物
+pnpm run host:build:msi -- --keep-version   # 宿主 Windows MSI 安装包（复用当前版本）
 ```
+
+发布新版本前请先通过 `node scripts/bump-host-version.mjs --bump patch`（或 `minor` / `major` / `--version <x.y.z>`）同步升版并提交合入 `main`，再触发 [`.github/workflows/release-host.yml`](../.github/workflows/release-host.yml) 完成云端发布；直接执行底层 Tauri build 会被仓内发布构建策略拦截。
 
 ## 静态门禁
 
@@ -105,11 +107,12 @@ Rust 侧属性测试使用 `proptest`（仅 `[dev-dependencies]`）。所有 `pr
 
 ## 版本一致性
 
-宿主版本以 `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` 与 `src-tauri/Cargo.lock` 四处声明为准。发布前用下面的命令确认一致，再执行版本提升：
+宿主版本以 `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` 与 `src-tauri/Cargo.lock` 四处声明为准。发布前用下面的命令确认一致并升版，提交合入 `main` 后再触发 `.github/workflows/release-host.yml`：
 
 ```bash
 node scripts/bump-host-version.mjs --check
 node scripts/bump-host-version.mjs --bump patch --dry-run
+node scripts/bump-host-version.mjs --bump patch
 ```
 
 ## Windows 云端 CI 与分支协作流
