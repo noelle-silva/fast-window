@@ -40,6 +40,7 @@
 | --- | --- | --- |
 | [verify-static-lint](.dev-tools/general-verification-tools/verify-static-lint/README.md) | 统一静态检查 | `tsc` / ESLint、`src-tauri` 与 `fastwindow-cli` 双 Rust crate `clippy` 与 `--rust-test` |
 | [verify-secret-scan](.dev-tools/general-verification-tools/verify-secret-scan/README.md) | 静态密钥扫描 | 工作区、暂存区与全量历史 `gitleaks` 扫描 |
+| [verify-doc-check](.dev-tools/general-verification-tools/verify-doc-check/README.md) | 静态文档体检 | 死链、野文档、根目录一跳直达硬门禁与锚点 `edm` 体检 |
 | [verify-isolation](.dev-tools/general-verification-tools/verify-isolation/README.md) | 宿主完整自隔离自检器（真机） | 双宿主并发隔离、目录锁、控制端口冲突、参数优先级与停机清零 |
 | [verify-testdata](.dev-tools/general-verification-tools/verify-testdata/README.md) | 造数器真机端到端验收（真机） | 生成器契约自检、真实宿主装载展示与故障样本负向拒收 |
 | [verify-ui-light](.dev-tools/general-verification-tools/verify-ui-light/README.md) | 轻量界面直连档（真机） | 隔离 Vite + 无头浏览器原生 CDP 验证主页搜索、设置、商店与注册视图 |
@@ -83,4 +84,4 @@
 
 <!-- edm-dep: package.json @ 00eb096e771d -->
 <!-- edm-dep: src-tauri/Cargo.toml @ 6eaa321ec1e6 -->
-<!-- edm-dep: eucli-run.json @ fa77c7946170 -->
+<!-- edm-dep: eucli-run.json @ bd14f2303872 -->

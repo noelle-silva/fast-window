@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | [verify-static-lint](verify-static-lint/README.md) | 统一静态检查：`tsc --noEmit`、`eslint .`、`src-tauri` 与 `fastwindow-cli` 双 Rust crate `cargo clippy -- -D warnings`；`--rust-test` 执行双 crate 单元测试 | `node .dev-tools/general-verification-tools/verify-static-lint/run.mjs` |
 | [verify-secret-scan](verify-secret-scan/README.md) | 基于 gitleaks 的静态密钥扫描，覆盖工作树、暂存区与全量历史 | `node .dev-tools/general-verification-tools/verify-secret-scan/run.mjs` |
+| [verify-doc-check](verify-doc-check/README.md) | 静态文档体检：基于 `edm` 校验死链、野文档、根 `README.md` 一跳直达硬门禁（`depth-exceeded`）与全部 Git 依赖锚点 | `node .dev-tools/general-verification-tools/verify-doc-check/run.mjs` |
 | [verify-isolation](verify-isolation/README.md) | 仓内自隔离完整自检器：双宿主并发隔离、数据目录锁冲突拒绝、控制端口冲突拒绝、参数覆盖优先级、哨兵目录零越界与停机清零 | `node .dev-tools/general-verification-tools/verify-isolation/run.mjs` |
 | [verify-ui-light](verify-ui-light/README.md) | 仓内 `localinst` 会话内的轻量界面直连档：受控浏览器适配层 + 无头 CDP 验证主页应用与快捷入口搜索、设置、应用商店与应用注册视图 | `node .dev-tools/general-verification-tools/verify-ui-light/run.mjs` |
 | [verify-ui-property](verify-ui-property/README.md) | 仓内 `localinst` 会话内的固定种子 UI 状态机探索：主页搜索、列表点击、各宿主页与设置页签随机转移，每步核验根容器非空与 0 console error / 0 pageerror | `node .dev-tools/general-verification-tools/verify-ui-property/run.mjs` |
@@ -30,8 +31,8 @@
 
 | 封装 | 串行动作 | 用途 |
 | --- | --- | --- |
-| `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-version-check` | 静态检查、密钥扫描与版本一致性（云端 CI 与本地共享） |
-| `verify-unit` | `atom-test-scripts` → `atom-test-unit` → `atom-test-property` → `atom-test-rust` → `atom-test-secret-scan` → `atom-test-localinst` → `atom-test-ci-route` → `atom-test-testdata` → `atom-test-dev-preview` | 构建脚本单测、前端单测与治理契约、TS 属性测试、双 Rust crate 测试（含 `proptest`）、密钥扫描原子单测、隔离底座与自检器单测、CI 路由器离线单测、测试数据工具与 `dev-preview` 离线单测（云端 CI 与本地共享） |
+| `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-doc-check` → `atom-version-check` | 静态检查、密钥扫描、文档一跳门禁与版本一致性（云端 CI 与本地共享） |
+| `verify-unit` | `atom-test-scripts` → `atom-test-unit` → `atom-test-property` → `atom-test-rust` → `atom-test-secret-scan` → `atom-test-doc-check` → `atom-test-localinst` → `atom-test-ci-route` → `atom-test-testdata` → `atom-test-dev-preview` | 构建脚本单测、前端单测与治理契约、TS 属性测试、双 Rust crate 测试（含 `proptest`）、密钥扫描与文档体检原子单测、隔离底座与自检器单测、CI 路由器离线单测、测试数据工具与 `dev-preview` 离线单测（云端 CI 与本地共享） |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 轻量界面直连档 + 固定种子 UI 状态机探索（仓内自隔离会话） |
 | `verify-fast` | `verify-static` → `atom-test-property` → `atom-ui-light` | 快速反馈：静态门禁、属性测试与轻量界面直连档 |
 | `verify-e2e` | `atom-ui-light` → `atom-host-silent` → `atom-service-discovery` | 宿主隔离实机与模拟应用服务发现直连验收（仓内自隔离会话） |
@@ -59,4 +60,4 @@ eucli-run run fast-window verify-all
 
 `eucli-run.json` 只登记只读检查与测试动作，不声明发版、推送或修改源码的动作。
 
-<!-- edm-dep: eucli-run.json @ fa77c7946170 -->
+<!-- edm-dep: eucli-run.json @ bd14f2303872 -->
