@@ -182,5 +182,5 @@ Fast Window 正式版与开发版共用同一套本机回环 HTTP 控制面（�
 
 - **商店应用**：各独立应用仓通过各自 `.github/workflows/release*.yml`（调用 `eucli-projects/release-workflows`）完成商店化封装、离线校验与发布。
 
-<!-- edm-dep: package.json @ 42a6e9da04ff -->
+<!-- edm-dep: package.json @ 00eb096e771d -->
 <!-- edm-dep: src-tauri/Cargo.toml @ 6eaa321ec1e6 -->
