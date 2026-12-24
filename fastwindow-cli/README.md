@@ -24,6 +24,6 @@ Fast Window 宿主平台的官方独立命令行控制客户端，采用纯薄�
 ```bash
 cargo build --release --manifest-path fastwindow-cli/Cargo.toml   # 产物：fastwindow-cli/target/release/fwin.exe
 cargo test --manifest-path fastwindow-cli/Cargo.toml              # 属性测试 + 本地 HTTP 契约测试
-pnpm run fwin:release:dry                                         # 编译打包预演发布（不上传、不改索引）
-pnpm run fwin:release                                             # 正式发布到 eucli-cli-release
+gh workflow run release-cli.yml -f dry_run=true                   # 云端预演发布（不上传、不改索引）
+gh workflow run release-cli.yml                                   # 云端正式发布（调用 eucli-projects/release-workflows，更新 eucli-cli-release）
 ```

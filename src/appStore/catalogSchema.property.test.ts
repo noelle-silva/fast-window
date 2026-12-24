@@ -240,4 +240,70 @@ describe('catalogSchema 属性', () => {
     expectValidCatalog(catalog)
     expect(catalog.apps[0].name.startsWith('演示 🚀')).toBe(true)
   })
+
+  it('兼容 release-workflows fw-host 生成的 catalog.host.versions 历史数组', () => {
+    const latestSha = 'd'.repeat(64)
+    const olderSha = 'e'.repeat(64)
+    const catalog = parseStoreCatalog({
+      catalogVersion: 2,
+      generatedAt: '2026-12-24T09:00:00Z',
+      host: {
+        id: 'fast-window',
+        name: 'Fast Window',
+        version: '1.11.0',
+        platforms: {
+          windows: {
+            installerType: 'msi',
+            downloadUrl: 'https://github.com/eucli-projects/fast-window/releases/download/vhost-1.11.0/fast-window-1.11.0-windows-x64.msi',
+            sha256: latestSha,
+            sizeBytes: 12_345_678,
+          },
+        },
+        versions: [
+          {
+            version: '1.11.0',
+            tag: 'vhost-1.11.0',
+            publishedAt: '2026-12-24T09:00:00Z',
+            platforms: {
+              windows: {
+                installerType: 'msi',
+                downloadUrl: 'https://github.com/eucli-projects/fast-window/releases/download/vhost-1.11.0/fast-window-1.11.0-windows-x64.msi',
+                sha256: latestSha,
+                sizeBytes: 12_345_678,
+              },
+            },
+          },
+          {
+            version: '1.10.0',
+            tag: 'vhost-1.10.0',
+            publishedAt: '2026-12-20T09:00:00Z',
+            platforms: {
+              windows: {
+                installerType: 'msi',
+                downloadUrl: 'https://github.com/eucli-projects/fast-window/releases/download/vhost-1.10.0/fast-window-1.10.0-windows-x64.msi',
+                sha256: olderSha,
+                sizeBytes: 12_000_000,
+              },
+            },
+          },
+        ],
+      },
+      apps: [],
+    })
+
+    expectValidCatalog(catalog)
+    expect(catalog.host).toEqual({
+      id: 'fast-window',
+      name: 'Fast Window',
+      version: '1.11.0',
+      platforms: {
+        windows: {
+          installerType: 'msi',
+          downloadUrl: 'https://github.com/eucli-projects/fast-window/releases/download/vhost-1.11.0/fast-window-1.11.0-windows-x64.msi',
+          sha256: latestSha,
+          sizeBytes: 12_345_678,
+        },
+      },
+    })
+  })
 })

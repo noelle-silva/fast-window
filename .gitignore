@@ -20,8 +20,6 @@ plugins/**/*.map
 # Tauri / Rust
 src-tauri/target/
 fastwindow-cli/target/
-# fwin 发布暂存目录（pnpm run fwin:release 生成，每次重建）
-.fwin-release/
 
 # Legacy generated dirs (已废弃的随包插件种子机制遗留；保持忽略，避免误提交)
 src-tauri/plugin-seeds/
@@ -47,7 +45,6 @@ pnpm-debug.log*
 # Environment
 .env
 .env.*
-!.env.example
 
 # 本地启动配置（由 launch/launch.example.json 复制或开分支时生成）
 launch/launch.local.json

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Box, Button, Chip, CircularProgress, Stack, TextField, Typography } from '@mui/material'
-import { publishHostRelease, type HostReleaseBump } from '../host/hostDevActions'
+import { Box, Button, Chip, Stack, TextField, Typography } from '@mui/material'
 import {
   loadDevConsolePort,
   loadDevConsoleServerStatus,
@@ -17,23 +16,32 @@ type HostDevToolsPanelProps = {
   panelSx: (theme: any) => any
 }
 
-const HOST_RELEASE_BUMP_COMMANDS: Array<{ bump: HostReleaseBump; label: string; description: string }> = [
-  { bump: 'patch', label: 'Publish Patch', description: '修复版发布，执行 --bump patch' },
-  { bump: 'minor', label: 'Publish Minor', description: '功能版发布，执行 --bump minor' },
-  { bump: 'major', label: 'Publish Major', description: '大版本发布，执行 --bump major' },
-]
-
 function toast(message: string) {
   void hostToast(message)
 }
 
-function normalizeVersionInput(value: string): string {
-  return value.trim()
+function isValidDevPort(port: number): boolean {
+  return Number.isInteger(port) && port >= 1024 && port <= 65535
+}
+
+function serverStatusChipProps(status: DevConsoleServerStatus | null): {
+  color: 'success' | 'error' | 'default'
+  label: string
+} {
+  if (status?.listening) return { color: 'success', label: `脚本入口 127.0.0.1:${status.port}` }
+  if (status?.error) return { color: 'error', label: '脚本入口启动失败' }
+  return { color: 'default', label: '脚本入口未启动' }
+}
+
+function portHelperText(portPinned: boolean, portView: DevConsolePortView | null): string {
+  if (portPinned) {
+    return `由 ${portView?.launchConfigFile ?? 'launch.local.json'} 按分支指定，本面板不可改`
+  }
+  if (portView) return `默认 ${portView.defaultPort}；fwin 需设为同一个值`
+  return '仅在 dev 宿主可配置'
 }
 
 export default function HostDevToolsPanel({ panelSx }: HostDevToolsPanelProps) {
-  const [publishing, setPublishing] = useState(false)
-  const [versionInput, setVersionInput] = useState('')
   const [openingConsole, setOpeningConsole] = useState(false)
   const [serverStatus, setServerStatus] = useState<DevConsoleServerStatus | null>(null)
   const [portView, setPortView] = useState<DevConsolePortView | null>(null)
@@ -55,14 +63,14 @@ export default function HostDevToolsPanel({ panelSx }: HostDevToolsPanelProps) {
   if (!IS_HOST_DEV_PROFILE) return null
 
   const pendingPort = Number(portInput.trim())
-  const portDirty = portView ? pendingPort !== portView.port : false
-  const portValid =
-    Number.isInteger(pendingPort) &&
-    pendingPort >= 1024 &&
-    pendingPort <= 65535
+  const portDirty = Boolean(portView && pendingPort !== portView.port)
+  const portValid = isValidDevPort(pendingPort)
   // 端口由启动配置按分支指定时，宿主配置改不动它：输入与保存一起锁住，
   // 让人在面板里改一个永远不生效的值，比不给改更糟。
   const portPinned = portView?.source === 'launchConfig'
+  const portInputDisabled = savingPort || !portView || portPinned
+  const chip = serverStatusChipProps(serverStatus)
+  const showActivePortNotice = Boolean(portView?.activePort && portView.activePort !== portView.port)
 
   async function savePort() {
     if (!portValid) {
@@ -93,37 +101,6 @@ export default function HostDevToolsPanel({ panelSx }: HostDevToolsPanelProps) {
     }
   }
 
-  async function runPublishBump(bump: HostReleaseBump) {
-    setPublishing(true)
-    try {
-      toast(`开始发布宿主：${bump}`)
-      await publishHostRelease({ type: 'bump', bump })
-      toast(`宿主发布完成：${bump}`)
-    } catch (error: any) {
-      toast(String(error?.message || error || '宿主发布失败'))
-    } finally {
-      setPublishing(false)
-    }
-  }
-
-  async function runPublishVersion() {
-    const version = normalizeVersionInput(versionInput)
-    if (!version) {
-      toast('请先输入版本号')
-      return
-    }
-    setPublishing(true)
-    try {
-      toast(`开始发布宿主：${version}`)
-      await publishHostRelease({ type: 'version', version })
-      toast(`宿主发布完成：${version}`)
-    } catch (error: any) {
-      toast(String(error?.message || error || '宿主发布失败'))
-    } finally {
-      setPublishing(false)
-    }
-  }
-
   return (
     <Stack spacing={1.25}>
       <Box sx={panelSx}>
@@ -131,7 +108,7 @@ export default function HostDevToolsPanel({ panelSx }: HostDevToolsPanelProps) {
           Dev 工具
         </Typography>
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-          仅 dev 宿主显示。命令会打开可见终端执行，结束后 5 秒自动关闭。
+          仅 dev 宿主显示。用于打开 Dev 控制台与调整本地脚本入口端口。
         </Typography>
       </Box>
 
@@ -158,14 +135,8 @@ export default function HostDevToolsPanel({ panelSx }: HostDevToolsPanelProps) {
           <Chip
             size="small"
             variant="outlined"
-            color={serverStatus?.listening ? 'success' : serverStatus?.error ? 'error' : 'default'}
-            label={
-              serverStatus?.listening
-                ? `脚本入口 127.0.0.1:${serverStatus.port}`
-                : serverStatus?.error
-                  ? '脚本入口启动失败'
-                  : '脚本入口未启动'
-            }
+            color={chip.color}
+            label={chip.label}
             title={serverStatus?.error}
           />
         </Stack>
@@ -177,22 +148,16 @@ export default function HostDevToolsPanel({ panelSx }: HostDevToolsPanelProps) {
             value={portInput}
             onChange={event => setPortInput(event.target.value)}
             placeholder={String(portView?.defaultPort ?? 47821)}
-            disabled={savingPort || !portView || portPinned}
+            disabled={portInputDisabled}
             error={portInput.trim() !== '' && !portValid}
-            helperText={
-              portPinned
-                ? `由 ${portView?.launchConfigFile ?? 'launch.local.json'} 按分支指定，本面板不可改`
-                : portView
-                  ? `默认 ${portView.defaultPort}；fwin 需设为同一个值`
-                  : '仅在 dev 宿主可配置'
-            }
+            helperText={portHelperText(portPinned, portView)}
             inputProps={{ 'aria-label': 'Dev 控制台端口' }}
             sx={{ ...hostTextFieldSx, minWidth: 180 }}
           />
           <Button
             size="small"
             variant="text"
-            disabled={savingPort || !portView || portPinned || !portDirty || !portValid}
+            disabled={portInputDisabled || !portDirty || !portValid}
             onClick={() => void savePort()}
             sx={{ ...hostButtonSx, mt: 0.25 }}
           >
@@ -206,70 +171,21 @@ export default function HostDevToolsPanel({ panelSx }: HostDevToolsPanelProps) {
           </Typography>
         ) : null}
 
-        {portView && portView.activePort && portView.activePort !== portView.port ? (
+        {showActivePortNotice && portView ? (
           <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>
             当前仍在 {portView.activePort} 上监听，重启宿主后切到 {portView.port}。
           </Typography>
         ) : null}
       </Box>
 
-      <Box sx={theme => ({ ...panelSx(theme), display: 'flex', flexDirection: 'column', gap: 1 })}>
-        <Box>
-          <Typography variant="body2" sx={{ fontWeight: 700 }}>
-            发布宿主发行版
-          </Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-            执行 pnpm run host:publish，并发布 MSI 与宿主更新目录。发布前请确认 token、仓库和工作区状态。
-          </Typography>
-        </Box>
-
-        <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
-          {HOST_RELEASE_BUMP_COMMANDS.map(command => (
-            <Button
-              key={command.bump}
-              size="small"
-              variant="contained"
-              disabled={publishing}
-              onClick={() => void runPublishBump(command.bump)}
-              sx={hostButtonSx}
-              aria-label={command.description}
-            >
-              {command.label}
-            </Button>
-          ))}
-        </Stack>
-
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
-          <TextField
-            size="small"
-            label="指定版本"
-            value={versionInput}
-            onChange={event => setVersionInput(event.target.value)}
-            placeholder="例如 1.8.3"
-            disabled={publishing}
-            helperText="执行 --version x.y.z"
-            inputProps={{ 'aria-label': '宿主发布指定版本号' }}
-            sx={{ ...hostTextFieldSx, minWidth: 180 }}
-          />
-          <Button
-            size="small"
-            variant="text"
-            disabled={publishing || !normalizeVersionInput(versionInput)}
-            onClick={() => void runPublishVersion()}
-            sx={{ ...hostButtonSx, mt: 0.25 }}
-          >
-            Publish Version
-          </Button>
-        </Stack>
-
-        {publishing ? (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <CircularProgress size={16} />
-            <Typography variant="caption" color="text.secondary">
-              宿主发布命令运行中，可在弹出的终端查看进度。
-            </Typography>
-          </Box>
-        ) : null}
+      <Box sx={theme => ({ ...panelSx(theme), display: 'flex', flexDirection: 'column', gap: 0.5 })}>
+        <Typography variant="body2" sx={{ fontWeight: 700 }}>
+          发布宿主发行版
+        </Typography>
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+          宿主正式版已迁移至 GitHub Actions 云端发布（.github/workflows/release-host.yml）。请先执行
+          node scripts/bump-host-version.mjs --bump &lt;patch|minor|major&gt; 升版并合入 main，再手动触发工作流发布。
+        </Typography>
       </Box>
     </Stack>
   )

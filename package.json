@@ -18,11 +18,7 @@
     "host:bump": "node scripts/bump-host-version.mjs",
     "host:bump:dry": "node scripts/bump-host-version.mjs --dry-run",
     "host:build:msi": "node scripts/build-host-msi.mjs",
-    "host:build:msi:dry": "node scripts/build-host-msi.mjs --dry-run",
-    "host:publish": "node scripts/publish-host-msi.mjs",
-    "host:publish:dry": "node scripts/publish-host-msi.mjs --dry-run",
-    "fwin:release": "node scripts/release-fwin.mjs",
-    "fwin:release:dry": "node scripts/release-fwin.mjs --dry-run"
+    "host:build:msi:dry": "node scripts/build-host-msi.mjs --dry-run"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

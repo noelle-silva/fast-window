@@ -49,7 +49,7 @@ pnpm run tauri -- dev
 
 说明：
 
-- `pnpm run tauri -- build ...` 会构建宿主本体（不再随包预置任何插件）。
+- 宿主 MSI 安装包必须通过受管脚本 `pnpm run host:build:msi -- --keep-version` 构建（不再随包预置任何插件；直接调用底层 `pnpm run tauri -- build` 会被版本与发布策略拦截）。
 - Tauri 配置在 `src-tauri/tauri.conf.json`。
 - 当前 `tauri.conf.json` 的 `beforeDevCommand/beforeBuildCommand` 配置为 `pnpm run dev/build`（依赖环境里的 `pnpm`）。
 
@@ -72,10 +72,10 @@ pnpm run tauri -- dev
 
 这样可以避免窗口明明在桌面上、却因为被其他窗口遮住而被快捷键误隐藏。若当前环境无法可靠确认窗口是否在前台，会沿用原来的切换方式，避免误判。
 
-构建 Windows 安装包（MSI）：
+构建 Windows 安装包（MSI，复用当前版本；发布新版本前请先执行 `node scripts/bump-host-version.mjs --bump patch` 升版）：
 
 ```bash
-pnpm run tauri -- build -b msi
+pnpm run host:build:msi -- --keep-version
 ```
 
 ## 构建发布
@@ -92,10 +92,10 @@ pnpm run build
 pnpm run preview
 ```
 
-构建桌面安装包/可执行文件（Tauri Build）：
+构建宿主 Windows 安装包（MSI）：
 
 ```bash
-pnpm run tauri -- build
+pnpm run host:build:msi -- --keep-version
 ```
 
 ## 插件源码（保留参考）
@@ -122,7 +122,7 @@ pnpm run tauri -- build
 
 ## v5 App 开发
 
-应用在各自应用根目录内自治声明与构建，宿主仓只负责隔离分支上的开发/打包验证，统一发布与校验由外部 `fw-release-protocol` 体系承担：
+应用在各自应用根目录内自治声明与构建，宿主仓只负责隔离分支上的开发/打包验证，统一发布与校验由各独立应用仓通过 GitHub Actions 云端发布流程（`eucli-projects/release-workflows`）承担：
 
 - 应用声明：应用根目录 `fw-app.json`（身份、展示与运行声明）+ `fw-app.build.json`（构建规则）
 - 只读动作清单：应用根目录 `eucli-run.json`（仅登记只读检查动作）
@@ -131,7 +131,7 @@ pnpm run tauri -- build
 - 本地完整生成：`pnpm --prefix <应用根目录> run build:app` / `pnpm --prefix <应用根目录> run build:app:dev`
 - 只替换已存在注册目录里的入口 exe：`pnpm --prefix <应用根目录> run build:app:exe` / `build:app:exe:dev`
 - 开发与打包验证：走 `eucli-cf` 隔离分支流水线
-- 统一发布与校验：由外部 `fw-release-protocol` 承担
+- 统一发布与校验：由各独立应用仓的 `.github/workflows/release*.yml`（调用 `eucli-projects/release-workflows`）承担
 
 ### 宿主快捷命令与 App 服务发现
 
@@ -148,14 +148,39 @@ Fast Window 正式版与开发版共用同一套本机回环 HTTP 控制面（�
 
 开发构建（`FAST_WINDOW_HOST_PROFILE=dev` + debug）另在「设置 → Dev」提供独立 Dev 控制台窗口，与 `fwin` 共享同一套宿主调度事实源。
 
-### 发布 FastWindow CLI（`fwin`）
+## 发布（Release）
 
-`fwin` 不随宿主 MSI 出包，按 `fastwindow-cli/Cargo.toml` 版本单独发布到 `eucli-cli-release`：
+- **桌面宿主 MSI（默认云端发布）**：发布前先执行 `node scripts/bump-host-version.mjs --bump patch`（或 `--bump minor` / `--bump major` / `--version <x.y.z>`）升版并提交合入 `main`，再手动触发 [`.github/workflows/release-host.yml`](.github/workflows/release-host.yml)（底层调用 `eucli-projects/release-workflows`），自动构建校验 MSI、发布至本仓 GitHub Releases 并更新 `eucli-projects/fast-window-plugins-download` 的 `catalog.json`：
 
-```bash
-pnpm run fwin:release:dry   # 编译、打包、预演发布（不上传、不改索引）
-pnpm run fwin:release       # 正式发布
-```
+  ```bash
+  gh workflow run release-host.yml -f dry_run=true   # 预演构建、校验与模拟发布（不上传、不改索引）
+  gh workflow run release-host.yml                   # 正式发布
+  ```
 
-<!-- edm-dep: package.json @ 6eaa321ec1e6 -->
+  可选本地发布：先用 `pnpm run host:build:msi -- --keep-version` 构建 MSI，再执行：
+
+  ```bash
+  node <release-workflows>/bin/release.mjs fw-host --repo . --msi .tmp/dist-host/fast-window-<ver>-windows-x64.msi --dry-run
+  ```
+
+  正式本地发布去掉 `--dry-run`，需同时配置 `GITHUB_TOKEN`（写入本仓 Release 与 MSI 资产）和 `INDEX_REPO_TOKEN`（更新索引仓 `eucli-projects/fast-window-plugins-download` 的 `catalog.json`）。
+
+- **`fwin` CLI（默认云端发布）**：按 `fastwindow-cli/Cargo.toml` 版本独立发布，手动触发 [`.github/workflows/release-cli.yml`](.github/workflows/release-cli.yml)（底层调用 `eucli-projects/release-workflows`），成品发布至本仓 GitHub Releases 并自动更新 `eucli-projects/eucli-cli-release` 的 `catalog.json`：
+
+  ```bash
+  gh workflow run release-cli.yml -f dry_run=true   # 预演构建、打包与离线校验（不上传、不改索引）
+  gh workflow run release-cli.yml                   # 正式发布
+  ```
+
+  可选本地发布：先用 `cargo build --release --manifest-path fastwindow-cli/Cargo.toml` 编译二进制，再执行：
+
+  ```bash
+  node <release-workflows>/bin/release.mjs cli --repo . --platform windows-x86_64=fastwindow-cli/target/release/fwin.exe --dry-run
+  ```
+
+  正式本地发布去掉 `--dry-run`，需同时配置 `GITHUB_TOKEN`（写入本仓 Release 与资产）和 `INDEX_REPO_TOKEN`（更新索引仓 `eucli-projects/eucli-cli-release` 的 `catalog.json`）。
+
+- **商店应用**：各独立应用仓通过各自 `.github/workflows/release*.yml`（调用 `eucli-projects/release-workflows`）完成商店化封装、离线校验与发布。
+
+<!-- edm-dep: package.json @ 00eb096e771d -->
 <!-- edm-dep: src-tauri/Cargo.toml @ 6eaa321ec1e6 -->
