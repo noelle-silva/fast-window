@@ -6,7 +6,7 @@
 
 ## 一、v5 应用三层侧车架构
 
-Fast Window v5 应用默认采用 **桌面壳 + 独立侧车后台 + 前端界面** 三层结构（标准可运行样板见独立模板仓库 [v5-reference-app-go](https://github.com/noelle-silva/v5-reference-app-go)）：
+Fast Window v5 应用默认采用 **桌面壳 + 独立侧车后台 + 前端界面** 三层结构（标准可运行样板见独立模板仓库 [v5-reference-app-go](https://github.com/eucli-projects/v5-reference-app-go)）：
 
 ```mermaid
 flowchart TD

@@ -9,7 +9,7 @@ export const PLUGIN_ORDER_KEY = 'pluginOrder'
 export const PLUGIN_BROWSE_LAYOUT_KEY = 'pluginBrowseLayout'
 export const DISABLED_PLUGINS_KEY = 'disabledPlugins'
 export const HOST_AUTO_UPDATE_CHECK_ENABLED_KEY = 'hostAutoUpdateCheckEnabled'
-export const DEFAULT_APP_STORE_CATALOG_URL = 'https://raw.githubusercontent.com/noelle-silva/fast-window-plugins-download/main/catalog.json'
+export const DEFAULT_APP_STORE_CATALOG_URL = 'https://raw.githubusercontent.com/eucli-projects/fast-window-plugins-download/main/catalog.json'
 
 export interface Plugin {
   id: string

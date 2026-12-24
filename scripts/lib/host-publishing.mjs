@@ -23,7 +23,7 @@ import {
 
 export const DEFAULT_HOST_OUT_DIR = path.join(rootDir, '.tmp', 'dist-host')
 export const DEFAULT_HOST_PUBLISH_MESSAGE = 'Update catalog.json'
-export const DEFAULT_HOST_RELEASE_OWNER = 'noelle-silva'
+export const DEFAULT_HOST_RELEASE_OWNER = 'eucli-projects'
 export const DEFAULT_HOST_RELEASE_REPO = 'fast-window'
 export const HOST_CATALOG_ID = 'fast-window'
 export const HOST_CATALOG_NAME = 'Fast Window'
