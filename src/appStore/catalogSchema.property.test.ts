@@ -241,7 +241,7 @@ describe('catalogSchema 属性', () => {
     expect(catalog.apps[0].name.startsWith('演示 🚀')).toBe(true)
   })
 
-  it('兼容 release-workflows fw-host 生成的 catalog.host.versions 历史数组', () => {
+  it('兼容 fast-window-release-workflows fw-host 生成的 catalog.host.versions 历史数组', () => {
     const latestSha = 'd'.repeat(64)
     const olderSha = 'e'.repeat(64)
     const catalog = parseStoreCatalog({

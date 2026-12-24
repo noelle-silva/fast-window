@@ -79,7 +79,7 @@ jobs:
     needs: build
     permissions:
       contents: write
-    uses: eucli-projects/release-workflows/.github/workflows/release-cli.yml@main
+    uses: eucli-projects/eucli-cli-release-workflows/.github/workflows/release-cli.yml@main
     with:
       dry_run: ${{ inputs.dry_run }}
       force: ${{ inputs.force }}
