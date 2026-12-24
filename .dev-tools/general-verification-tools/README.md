@@ -17,7 +17,7 @@
 | [verify-service-discovery](verify-service-discovery/README.md) | 仓内 `localinst` 会话内的真实宿主 + 模拟应用服务发现与直连端到端验收（覆盖发现、隔离、精确连接、3 秒超时、透明转交、重启重连与双宿主多实例隔离） | `node .dev-tools/general-verification-tools/verify-service-discovery/run.mjs` |
 | [verify-testdata](verify-testdata/README.md) | 仓内 `localinst` 会话内的测试数据端到端验证：生成器契约自检、`showcase` 真实宿主装载与界面展示、故障样本负向注册与注册表零篡改 | `node .dev-tools/general-verification-tools/verify-testdata/run.mjs` |
 
-`verify-isolation`、`verify-ui-light`、`verify-ui-property`、`verify-host-silent`、`verify-service-discovery` 与 `verify-testdata` 共用 `.dev-tools/common/localinst/` 与 [lib](lib/) 下的零依赖驱动：
+`verify-isolation`、`verify-ui-light`、`verify-ui-property`、`verify-host-silent`、`verify-service-discovery` 与 `verify-testdata` 共用 [`.dev-tools/common/localinst/`](../common/README.md) 与 [lib](lib/) 下的零依赖驱动：
 
 - `cdp.mjs`：原生 CDP 连接、navigate（`AbortSignal` 收口）、求值、等待与 console/pageerror 采集；
 - `process-probe.mjs`：端口关闭探测、进程树枚举、Win32 顶层可见窗口枚举与进程树终止；
@@ -31,7 +31,7 @@
 | 封装 | 串行动作 | 用途 |
 | --- | --- | --- |
 | `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-version-check` | 静态检查、密钥扫描与版本一致性（云端 CI 与本地共享） |
-| `verify-unit` | `atom-test-scripts` → `atom-test-unit` → `atom-test-property` → `atom-test-rust` → `atom-test-secret-scan` → `atom-test-localinst` → `atom-test-ci-route` → `atom-test-testdata` | 构建脚本单测、前端单测与治理契约、TS 属性测试、双 Rust crate 测试（含 `proptest`）、密钥扫描原子单测、隔离底座与自检器单测、CI 路由器离线单测、测试数据工具单测（云端 CI 与本地共享） |
+| `verify-unit` | `atom-test-scripts` → `atom-test-unit` → `atom-test-property` → `atom-test-rust` → `atom-test-secret-scan` → `atom-test-localinst` → `atom-test-ci-route` → `atom-test-testdata` → `atom-test-dev-preview` | 构建脚本单测、前端单测与治理契约、TS 属性测试、双 Rust crate 测试（含 `proptest`）、密钥扫描原子单测、隔离底座与自检器单测、CI 路由器离线单测、测试数据工具与 `dev-preview` 离线单测（云端 CI 与本地共享） |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 轻量界面直连档 + 固定种子 UI 状态机探索（仓内自隔离会话） |
 | `verify-fast` | `verify-static` → `atom-test-property` → `atom-ui-light` | 快速反馈：静态门禁、属性测试与轻量界面直连档 |
 | `verify-e2e` | `atom-ui-light` → `atom-host-silent` → `atom-service-discovery` | 宿主隔离实机与模拟应用服务发现直连验收（仓内自隔离会话） |
@@ -58,3 +58,5 @@ eucli-run run fast-window verify-all
 封装统一由 `scripts/run-eucli-actions.mjs` 读取 `eucli-run.json` 并按动作名串行执行，支持 `--list`、`--manifest <path>` 与嵌套调用，失败立即透传子进程非零退出码；循环引用与超深嵌套会被拒绝。
 
 `eucli-run.json` 只登记只读检查与测试动作，不声明发版、推送或修改源码的动作。
+
+<!-- edm-dep: eucli-run.json @ fa77c7946170 -->
