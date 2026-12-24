@@ -60,4 +60,4 @@ eucli-run run fast-window verify-all
 
 `eucli-run.json` 只登记只读检查与测试动作，不声明发版、推送或修改源码的动作。
 
-<!-- edm-dep: eucli-run.json @ fa77c7946170 -->
+<!-- edm-dep: eucli-run.json @ bd14f2303872 -->
