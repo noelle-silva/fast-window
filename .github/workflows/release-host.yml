@@ -61,6 +61,25 @@ jobs:
           Add-Content -Path $env:GITHUB_PATH -Value $dest
           & (Join-Path $dest "gitleaks.exe") version
 
+      - name: Install edm (Windows)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dest = Join-Path $env:RUNNER_TEMP "edm"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          $base = "https://github.com/eucli-projects/eucli-doc-manager/releases/latest/download"
+          $exe = Join-Path $dest "edm.exe"
+          $sums = Join-Path $dest "SHA256SUMS.txt"
+          Invoke-WebRequest -Uri "$base/edm.exe" -OutFile $exe
+          Invoke-WebRequest -Uri "$base/SHA256SUMS.txt" -OutFile $sums
+          $match = (Get-Content $sums | Where-Object { $_ -match '\s+\*?edm\.exe$' } | Select-Object -First 1)
+          if (-not $match) { throw "Missing SHA-256 entry for edm.exe" }
+          $expected = ($match -split '\s+')[0].ToLowerInvariant()
+          $actual = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLowerInvariant()
+          if ($expected -ne $actual) { throw "SHA-256 mismatch for edm.exe: expected=$expected actual=$actual" }
+          Add-Content -Path $env:GITHUB_PATH -Value $dest
+          & $exe --version
+
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 

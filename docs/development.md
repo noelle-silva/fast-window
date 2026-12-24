@@ -10,6 +10,7 @@
 - Rust stable + Cargo（`src-tauri` 与 `fastwindow-cli` 两个 crate）
 - Windows 开发需要 MSVC 工具链
 - 静态密钥扫描需要本机可用的 `gitleaks`（可通过 `GITLEAKS_BIN` 或 `PATH` 提供）
+- 静态文档体检需要本机可用的 `edm` 0.4+（可通过 `--edm-bin`、`EDM_BIN` 或 `PATH` 提供）
 
 ## 安装与开发
 
@@ -67,8 +68,8 @@ node scripts/run-eucli-actions.mjs ci-watch
 
 | 封装 | 内容 |
 | --- | --- |
-| `verify-static` | 统一静态检查 → 静态密钥扫描（`dir` / `staged` / `git` 三模式）→ 宿主版本一致性校验 |
-| `verify-unit` | 构建脚本单测 → 前端治理契约单测 → TS 属性测试（`fast-check`）→ 双 Rust crate 单测（含 `proptest`）→ 密钥扫描原子单测 → 仓内隔离底座与自检器单测 → 默认云端 CI 路由器离线单测 → 测试数据生成器与端到端验证原子单测 → `dev-preview` 离线单测 |
+| `verify-static` | 统一静态检查 → 静态密钥扫描（`dir` / `staged` / `git` 三模式）→ 静态文档体检与一跳直达门禁（`edm`）→ 宿主版本一致性校验 |
+| `verify-unit` | 构建脚本单测 → 前端治理契约单测 → TS 属性测试（`fast-check`）→ 双 Rust crate 单测（含 `proptest`）→ 密钥扫描原子单测 → 文档体检原子单测 → 仓内隔离底座与自检器单测 → 默认云端 CI 路由器离线单测 → 测试数据生成器与端到端验证原子单测 → `dev-preview` 离线单测 |
 | `dev-preview` | 一键拉起本地隔离宿主预览实例（自动灌数、分配 CDP 与控制端口，详情见 [.dev-tools/dev-preview](../.dev-tools/dev-preview/README.md)） |
 | `verify-ui-fast` | 轻量界面直连档（`atom-ui-light`）→ 固定种子 UI 状态机探索（`atom-ui-property`），基于仓内零依赖 `localinst` 会话隔离 |
 | `verify-fast` | 静态门禁 → TS 属性测试 → 轻量界面直连档，用于提交前的快速反馈 |
@@ -87,6 +88,7 @@ node .dev-tools/eucli-testdata/cli.mjs list
 node .dev-tools/eucli-testdata/cli.mjs generate --out <源码树之外的目录> --preset showcase
 node .dev-tools/general-verification-tools/verify-static-lint/run.mjs --rust-test
 node .dev-tools/general-verification-tools/verify-secret-scan/run.mjs --mode dir
+node .dev-tools/general-verification-tools/verify-doc-check/run.mjs
 node .dev-tools/general-verification-tools/verify-isolation/run.mjs --skip-build
 node .dev-tools/general-verification-tools/verify-ui-light/run.mjs
 node .dev-tools/general-verification-tools/verify-ui-property/run.mjs --seed 20261212 --steps 30
@@ -104,7 +106,7 @@ node scripts/bump-host-version.mjs --check
 
 Rust 侧属性测试使用 `proptest`（仅 `[dev-dependencies]`）。所有 `proptest!` 显式关闭 `failure_persistence`，`atom-test-rust` 跑完即止，不会在源码树生成 `proptest-regressions/`。
 
-静态密钥扫描的配置与白名单原则见 [.dev-tools/general-verification-tools/verify-secret-scan/README.md](../.dev-tools/general-verification-tools/verify-secret-scan/README.md)。
+静态密钥扫描的配置与白名单原则见 [.dev-tools/general-verification-tools/verify-secret-scan/README.md](../.dev-tools/general-verification-tools/verify-secret-scan/README.md)；静态文档体检与一跳直达硬门禁见 [.dev-tools/general-verification-tools/verify-doc-check/README.md](../.dev-tools/general-verification-tools/verify-doc-check/README.md)。
 
 ## 版本一致性
 
@@ -120,7 +122,7 @@ node scripts/bump-host-version.mjs --bump patch
 
 仓库通过 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) 在 GitHub Actions `windows-latest` 上运行薄外壳云端验证（直接调用 `node scripts/run-eucli-actions.mjs`）：
 
-- **云端自动执行**：`verify-static`（静态检查、密钥扫描、版本一致性）→ `verify-unit`（脚本、前端、属性测试、双 Rust crate、隔离底座、CI 路由器与测试数据工具自测）→ `verify-instances-local`（Windows 真实实例全量验收：`atom-verify-isolation`、`verify-ui-fast`、`atom-inst-testdata`、`atom-host-silent`、`atom-service-discovery`，直接调用本机底层入口以避免触发 `ci-route` 防递归守卫）→ `node scripts/build-host-msi.mjs --keep-version`（宿主 Windows MSI 安装包构建，并上传 14 天构建产物 `fast-window-host-msi-windows`）→ `cargo build --release --manifest-path fastwindow-cli/Cargo.toml`（`fwin` CLI 发布态构建验证）。
+- **云端自动执行**：`verify-static`（静态检查、密钥扫描、文档一跳门禁、版本一致性）→ `verify-unit`（脚本、前端、属性测试、双 Rust crate、密钥扫描、文档体检、隔离底座、CI 路由器与测试数据工具自测）→ `verify-instances-local`（Windows 真实实例全量验收：`atom-verify-isolation`、`verify-ui-fast`、`atom-inst-testdata`、`atom-host-silent`、`atom-service-discovery`，直接调用本机底层入口以避免触发 `ci-route` 防递归守卫）→ `node scripts/build-host-msi.mjs --keep-version`（宿主 Windows MSI 安装包构建，并上传 14 天构建产物 `fast-window-host-msi-windows`）→ `cargo build --release --manifest-path fastwindow-cli/Cargo.toml`（`fwin` CLI 发布态构建验证）。同时由独立轻量工作流 [`.github/workflows/doc-check.yml`](../.github/workflows/doc-check.yml) 调用 `eucli-doc-manager` 共享可复用工作流在十余秒内完成严格文档体检（纯 `**/*.md` 文档变更自动跳过重型 `ci.yml`）。
 - **本地交互式调试**：需要人工目测或 AI 交互式控制多实例时，可直接传 `--instance` / `--data-dir` / `--dev-console-port` / `--cdp-port`（或同名 `FAST_WINDOW_*` 环境变量）就地拉起隔离实例，与云端验证共用同一套参数化自隔离机制。
 
 推荐日常协作流程：
