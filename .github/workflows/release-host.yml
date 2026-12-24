@@ -86,7 +86,7 @@ jobs:
     needs: [build]
     permissions:
       contents: write
-    uses: eucli-projects/release-workflows/.github/workflows/release-fw-host.yml@main
+    uses: eucli-projects/fast-window-release-workflows/.github/workflows/release-fw-host.yml@main
     with:
       artifact_name: fw-host-msi
       dry_run: ${{ inputs.dry_run }}
