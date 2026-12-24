@@ -163,5 +163,5 @@ Fast Window 正式版与开发版共用同一套本机回环 HTTP 控制面（�
 
 - **FastWindow 桌面宿主 MSI**：当前仍通过本仓自包含脚本 `pnpm host:publish`（预演 `pnpm host:publish:dry`）发布宿主安装包至本仓 Release 并更新 `eucli-projects/fast-window-plugins-download` 的 `catalog.json`（不依赖任何外部私有发布 CLI）。
 
-<!-- edm-dep: package.json @ 6eaa321ec1e6 -->
+<!-- edm-dep: package.json @ 42a6e9da04ff -->
 <!-- edm-dep: src-tauri/Cargo.toml @ 6eaa321ec1e6 -->
