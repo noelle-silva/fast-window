@@ -1,0 +1,87 @@
+name: Release CLI
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run full packaging & verification without publishing'
+        type: boolean
+        required: false
+        default: false
+      force:
+        description: 'Overwrite existing release assets and same-version index snapshot'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-cli-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build & Test CLI (windows-x86_64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fastwindow-cli
+
+      - name: Test CLI
+        run: cargo test --manifest-path fastwindow-cli/Cargo.toml
+
+      - name: Build & verify Windows CLI executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo build --release --manifest-path fastwindow-cli/Cargo.toml
+          $builtExe = 'fastwindow-cli/target/release/fwin.exe'
+          if (-not (Test-Path -LiteralPath $builtExe -PathType Leaf)) {
+            throw "Built executable not found: $builtExe"
+          }
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue release-cli-artifact
+          New-Item -ItemType Directory -Force -Path release-cli-artifact | Out-Null
+          $outExe = Join-Path (Resolve-Path release-cli-artifact).Path 'fwin.exe'
+          Copy-Item -LiteralPath $builtExe -Destination $outExe
+          $cargoToml = Get-Content -Raw fastwindow-cli/Cargo.toml
+          if ($cargoToml -notmatch '(?m)^\s*version\s*=\s*"([^"]+)"') {
+            throw 'Missing version in fastwindow-cli/Cargo.toml'
+          }
+          $expectedVersion = $Matches[1]
+          $actualVersion = (& $outExe --version | Out-String).Trim()
+          Write-Host "Version probe: $actualVersion (expected: $expectedVersion)"
+          if (-not $actualVersion.Contains($expectedVersion)) {
+            throw "Version mismatch: expected '$expectedVersion', got '$actualVersion'"
+          }
+
+      - name: Upload Windows CLI artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: cli-windows-x86_64
+          path: release-cli-artifact/fwin.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Publish CLI Release
+    needs: build
+    permissions:
+      contents: write
+    uses: noelle-silva/release-workflows/.github/workflows/release-cli.yml@main
+    with:
+      dry_run: ${{ inputs.dry_run }}
+      force: ${{ inputs.force }}
+    secrets:
+      INDEX_REPO_TOKEN: ${{ secrets.INDEX_REPO_TOKEN }}
