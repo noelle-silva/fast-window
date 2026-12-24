@@ -95,7 +95,7 @@ function shouldRetryThroughCommandShell(error) {
 ///
 /// 先按「可执行文件」直接启动；跑不起来再交给命令行解释器。
 /// 这样不必在脚本里复制一套系统的名字查找规则——那套规则属于操作系统，
-/// 复制一份迟早会与它不一致——同时也让批处理包装的工具（如本机的 pnpm、eucli-release）
+/// 复制一份迟早会与它不一致——同时也让批处理包装的工具（如本机的 pnpm）
 /// 与真正的可执行文件走同一条调用路径，不需要按工具名维护名单。
 export async function run(command, args, cwd, opts = {}) {
   try {
