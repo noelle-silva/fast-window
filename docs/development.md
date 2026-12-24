@@ -68,7 +68,8 @@ node scripts/run-eucli-actions.mjs ci-watch
 | 封装 | 内容 |
 | --- | --- |
 | `verify-static` | 统一静态检查 → 静态密钥扫描（`dir` / `staged` / `git` 三模式）→ 宿主版本一致性校验 |
-| `verify-unit` | 构建脚本单测 → 前端治理契约单测 → TS 属性测试（`fast-check`）→ 双 Rust crate 单测（含 `proptest`）→ 密钥扫描原子单测 → 仓内隔离底座与自检器单测 → 默认云端 CI 路由器离线单测 → 测试数据生成器与端到端验证原子单测 |
+| `verify-unit` | 构建脚本单测 → 前端治理契约单测 → TS 属性测试（`fast-check`）→ 双 Rust crate 单测（含 `proptest`）→ 密钥扫描原子单测 → 仓内隔离底座与自检器单测 → 默认云端 CI 路由器离线单测 → 测试数据生成器与端到端验证原子单测 → `dev-preview` 离线单测 |
+| `dev-preview` | 一键拉起本地隔离宿主预览实例（自动灌数、分配 CDP 与控制端口，详情见 [.dev-tools/dev-preview](../.dev-tools/dev-preview/README.md)） |
 | `verify-ui-fast` | 轻量界面直连档（`atom-ui-light`）→ 固定种子 UI 状态机探索（`atom-ui-property`），基于仓内零依赖 `localinst` 会话隔离 |
 | `verify-fast` | 静态门禁 → TS 属性测试 → 轻量界面直连档，用于提交前的快速反馈 |
 | `verify-e2e` | 轻量界面直连档（`atom-ui-light`）→ 真实静默宿主实机档（`atom-host-silent`）→ 服务发现与直连模拟应用验收档（`atom-service-discovery`），基于仓内零依赖 `localinst` 会话隔离 |
@@ -97,7 +98,7 @@ node scripts/bump-host-version.mjs --check
 
 宿主测试数据由零依赖生成器 [.dev-tools/eucli-testdata](../.dev-tools/eucli-testdata/README.md) 统一产出：`minimal` / `showcase` / `stress` / `faults` 四个预设配合 `registered-apps`、`host-preferences`、`bulk-random`、`corrupt-config`、`corrupt-packages` 主题原子，支持固定种子确定性与 `--append` 批次追加；输出路径强制位于源码树之外，`--reset` 只清理带生成器标记的目录。端到端装载与负向注册验证见 [verify-testdata](../.dev-tools/general-verification-tools/verify-testdata/README.md)。
 
-界面与宿主实机验证（含隔离自检与测试数据端到端）要求 Node.js 22+（CDP 驱动使用内置 WebSocket）且已执行 `pnpm install`，不依赖任何外部租约服务；真实宿主档首次运行会自动编译 `fast-window.exe` 与 `fwin.exe`。启动参数覆盖与多开隔离见 [launch/README.md](../launch/README.md)，原子说明见 [.dev-tools/general-verification-tools/README.md](../.dev-tools/general-verification-tools/README.md)。
+界面与宿主实机验证（含隔离自检与测试数据端到端）要求 Node.js 22+（CDP 驱动使用内置 WebSocket）且已执行 `pnpm install`，不依赖任何外部租约服务；真实宿主档首次运行会自动编译 `fast-window.exe` 与 `fwin.exe`。启动参数覆盖与多开隔离见 [launch/README.md](../launch/README.md)，仓内自隔离与 CDP 共享底座见 [.dev-tools/common/README.md](../.dev-tools/common/README.md)，本地一键隔离预览见 [.dev-tools/dev-preview/README.md](../.dev-tools/dev-preview/README.md)，原子说明见 [.dev-tools/general-verification-tools/README.md](../.dev-tools/general-verification-tools/README.md)。
 
 `verify-unit` 中三种测试运行器的分工范围是固定的：`scripts/tests/**` 与 `.dev-tools/**` 下的测试由 `node --test` 执行，`src/**/*.test.ts` 由 Vitest 执行（配置见 `vitest.config.ts`），`src/**/*.property.test.ts` 由独立属性配置 `vitest.property.config.ts` 执行（`pnpm run test:property`，固定种子 `20261212`），互不误抓。
 
