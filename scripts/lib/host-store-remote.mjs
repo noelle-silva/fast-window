@@ -4,7 +4,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { isSafeId, parseSemverStrict, rootDir } from './host-support.mjs'
 
-export const DEFAULT_DOWNLOAD_OWNER = 'noelle-silva'
+export const DEFAULT_DOWNLOAD_OWNER = 'eucli-projects'
 export const DEFAULT_DOWNLOAD_REPO = 'fast-window-plugins-download'
 export const DEFAULT_DOWNLOAD_BRANCH = 'main'
 export const V5_STORE_CATALOG_FILE = 'catalog.json'

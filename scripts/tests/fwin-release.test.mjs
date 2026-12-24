@@ -62,9 +62,9 @@ test('清单路径、二进制名与发布身份已统一为 FastWindow CLI / fw
   assert.equal(CLI_DIR_NAME, 'fastwindow-cli')
   assert.equal(CLI_BIN_NAME, 'fwin')
   assert.equal(CLI_RELEASE_ID, 'fwin')
-  assert.equal(CLI_RELEASE_REPO, 'noelle-silva/fast-window')
+  assert.equal(CLI_RELEASE_REPO, 'eucli-projects/fast-window')
   assert.equal(CLI_TAG_TEMPLATE, '{id}-v{version}')
-  assert.equal(CLI_INDEX_REPO, 'noelle-silva/eucli-cli-release')
+  assert.equal(CLI_INDEX_REPO, 'eucli-projects/eucli-cli-release')
   assert.equal(CLI_INDEX_BRANCH, 'main')
   assert.equal(CLI_INDEX_FILE, 'catalog.json')
   assert.ok(cliManifestPath().endsWith(path.join('fastwindow-cli', 'Cargo.toml')))
@@ -177,7 +177,7 @@ test('eucli-release 调用参数采用完整无状态参数集（不含 --target
   assert.deepEqual(baseArgs, [
     'publish',
     '--release-repo',
-    'noelle-silva/fast-window',
+    'eucli-projects/fast-window',
     '--tag-template',
     '{id}-v{version}',
     '--id',
@@ -197,7 +197,7 @@ test('eucli-release 调用参数采用完整无状态参数集（不含 --target
     '--asset',
     '/tmp/SHA256SUMS.txt',
     '--index-repo',
-    'noelle-silva/eucli-cli-release',
+    'eucli-projects/eucli-cli-release',
     '--index-branch',
     'main',
     '--index-mode',

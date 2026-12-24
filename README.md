@@ -23,7 +23,7 @@
 
 面向使用者安装：请直接从 Release 下载并运行安装包/可执行文件：
 
-- [Releases](https://github.com/noelle-silva/fast-window/releases)
+- [Releases](https://github.com/eucli-projects/fast-window/releases)
 
 如需本地开发，请看下面的「开发」。
 
@@ -126,7 +126,7 @@ pnpm run tauri -- build
 
 - 应用声明：应用根目录 `fw-app.json`（身份、展示与运行声明）+ `fw-app.build.json`（构建规则）
 - 只读动作清单：应用根目录 `eucli-run.json`（仅登记只读检查动作）
-- 标准样板与命令说明：见独立模板仓库 [v5-reference-app-go](https://github.com/noelle-silva/v5-reference-app-go)
+- 标准样板与命令说明：见独立模板仓库 [v5-reference-app-go](https://github.com/eucli-projects/v5-reference-app-go)
 - 完整本地可注册目录：`<应用根目录>/dist-app/v5-windows/`
 - 本地完整生成：`pnpm --prefix <应用根目录> run build:app` / `pnpm --prefix <应用根目录> run build:app:dev`
 - 只替换已存在注册目录里的入口 exe：`pnpm --prefix <应用根目录> run build:app:exe` / `build:app:exe:dev`

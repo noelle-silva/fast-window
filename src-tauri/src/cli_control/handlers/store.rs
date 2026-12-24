@@ -23,7 +23,7 @@ use crate::host_updater::{host_update_download_msi, HostUpdateDownloadRequest};
 use crate::{app_apps_dir, is_https_url, is_safe_id, parse_sha256_hex_32};
 
 pub(crate) const DEFAULT_STORE_CATALOG_URL: &str =
-    "https://raw.githubusercontent.com/noelle-silva/fast-window-plugins-download/main/catalog.json";
+    "https://raw.githubusercontent.com/eucli-projects/fast-window-plugins-download/main/catalog.json";
 const CATALOG_FETCH_TIMEOUT: Duration = Duration::from_secs(25);
 const WAIT_POLL_INTERVAL: Duration = Duration::from_millis(200);
 const WAIT_MAX_DURATION: Duration = Duration::from_secs(10 * 60);

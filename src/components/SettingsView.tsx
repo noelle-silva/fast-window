@@ -52,7 +52,7 @@ import { IS_HOST_DEV_PROFILE } from '../hostProfile'
 
 const DEFAULT_WAKE_SHORTCUT = 'control+alt+Space'
 const MAX_VIDEO_RATE = 16
-const PROJECT_GITHUB_URL = 'https://github.com/noelle-silva/fast-window'
+const PROJECT_GITHUB_URL = 'https://github.com/eucli-projects/fast-window'
 const APP_STORAGE_ID = '__app'
 const DISABLED_PLUGINS_KEY = 'disabledPlugins'
 const TAB_GENERAL = 0
