@@ -45,6 +45,7 @@ jobs:
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
         with:
+          shared-key: rust-host
           workspaces: |
             src-tauri
             fastwindow-cli
