@@ -36,6 +36,7 @@ jobs:
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
         with:
+          shared-key: rust-cli
           workspaces: fastwindow-cli
 
       - name: Test CLI
